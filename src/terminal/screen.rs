@@ -233,6 +233,7 @@ impl Screen {
         if self.primary.is_some() {
             return;
         }
+        self.scrollback_offset = 0;
 
         let primary = ScreenBuffer {
             rows: std::mem::replace(
@@ -728,6 +729,25 @@ mod tests {
         screen.erase_in_line(0);
 
         assert_eq!(line(&screen, 0), "    ");
+    }
+
+    #[test]
+    fn scrollback_viewport_moves_through_history_and_back_to_live_output() {
+        let mut screen = Screen::new(8, 2, 10);
+        screen.write_text("one\r\ntwo\r\nthree\r\nfour");
+
+        assert_eq!(line(&screen, 0), "three  ");
+        assert_eq!(line(&screen, 1), "four   ");
+        assert!(screen.scroll_view_by(1));
+        assert_eq!(screen.scrollback_offset(), 1);
+        assert_eq!(screen.display_row(0).unwrap().iter().map(|cell| cell.character).collect::<String>(), "two     ");
+        assert_eq!(screen.display_row(1).unwrap().iter().map(|cell| cell.character).collect::<String>(), "three   ");
+        assert!(screen.scroll_view_by(1));
+        assert_eq!(screen.display_row(0).unwrap().iter().map(|cell| cell.character).collect::<String>(), "one     ");
+        assert!(screen.scroll_view_by(-1));
+        assert_eq!(screen.scrollback_offset(), 1);
+        assert!(screen.scroll_view_by(-20));
+        assert_eq!(screen.scrollback_offset(), 0);
     }
 
     #[test]
