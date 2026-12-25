@@ -911,9 +911,8 @@ impl eframe::App for TerminalDesktop {
             });
             ui.label(RichText::new(format!("└{}", "─".repeat(110))).monospace().color(BORDER));
         });
-        for child in self.external_processes.values_mut() {
-            let _ = child.try_wait();
-        }
+        self.external_processes
+            .retain(|_, child| child.try_wait().ok().flatten().is_none());
         self.windows(&ctx);
         self.launcher(&ctx);
     }
