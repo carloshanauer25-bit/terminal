@@ -139,9 +139,14 @@ impl Perform for ScreenPerformer<'_> {
             'K' => self
                 .screen
                 .erase_in_line(values.first().copied().unwrap_or(0)),
-            'S' => self.screen.scroll_up(value(0, 1) as usize),
-            'T' => self.screen.scroll_down(value(0, 1) as usize),
+            'S' => self.screen.scroll_region_up(value(0, 1) as usize),
+            'T' => self.screen.scroll_region_down(value(0, 1) as usize),
             'm' => self.apply_sgr(&values),
+            'r' => {
+                let top = value(0, 1).saturating_sub(1) as usize;
+                let bottom = value(1, self.screen.height() as u16).saturating_sub(1) as usize;
+                self.screen.set_scroll_region(top, bottom);
+            }
             's' => *self.saved_cursor = Some(self.screen.cursor()),
             'u' => {
                 if let Some(cursor) = *self.saved_cursor {
@@ -279,6 +284,20 @@ mod tests {
         assert!(!screen.cursor_visible());
         parser.advance(&mut screen, b"\x1b[?25h");
         assert!(screen.cursor_visible());
+    }
+
+    #[test]
+    fn parses_scroll_region_and_scrolls_within_it() {
+        let mut screen = Screen::new(4, 4, 10);
+        let mut parser = Parser::new();
+        parser.advance(&mut screen, b"1111\\r\\n2222\\r\\n3333\\r\\n4444");
+        parser.advance(&mut screen, b"\\x1b[2;3r\\x1b[3;1H\\n");
+
+        assert_eq!(row(&screen, 0), "1111");
+        assert_eq!(row(&screen, 1), "3333");
+        assert_eq!(row(&screen, 2), "    ");
+        assert_eq!(row(&screen, 3), "4444");
+        assert_eq!(screen.scrollback_len(), 0);
     }
 
     #[test]
