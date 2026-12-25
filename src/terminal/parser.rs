@@ -64,8 +64,7 @@ impl Perform for ScreenPerformer<'_> {
         let dec_mode = values
             .iter()
             .any(|mode| matches!(*mode, 25 | 47 | 1047 | 1048 | 1049));
-        let private_mode = intermediates == b"?"
-            || (matches!(action, 'h' | 'l') && dec_mode);
+        let private_mode = intermediates == b"?" || (matches!(action, 'h' | 'l') && dec_mode);
         if !intermediates.is_empty() && !private_mode {
             return;
         }
