@@ -314,8 +314,14 @@ mod mouse_tests {
 
     #[test]
     fn sgr_mouse_reports_use_one_based_coordinates() {
-        assert_eq!(mouse_report(true, 0, 4, 2, false).as_slice(), b"\x1b[<0;5;3M");
-        assert_eq!(mouse_report(true, 2, 0, 0, true).as_slice(), b"\x1b[<2;1;1m");
+        assert_eq!(
+            mouse_report(true, 0, 4, 2, false).as_slice(),
+            b"\x1b[<0;5;3M"
+        );
+        assert_eq!(
+            mouse_report(true, 2, 0, 0, true).as_slice(),
+            b"\x1b[<2;1;1m"
+        );
     }
 
     #[test]
