@@ -269,8 +269,7 @@ fn is_builtin(name: &str) -> bool {
 }
 
 fn parse_shell_line(line: &str) -> Result<Vec<Vec<CommandSpec>>, String> {
-    let normalized = separate_operators(line);
-    let tokens = shlex::split(&normalized).ok_or_else(|| "unmatched quote".to_owned())?;
+    let tokens = lex_shell_line(line)?;
     if tokens.is_empty() {
         return Ok(Vec::new());
     }
@@ -356,76 +355,188 @@ fn is_shell_operator(token: &str) -> bool {
     matches!(token, "|" | ";" | ">" | ">>" | "<" | "2>" | "2>>")
 }
 
-fn separate_operators(line: &str) -> String {
+fn lex_shell_line(line: &str) -> Result<Vec<String>, String> {
+    lex_shell_line_with(line, |name| env::var(name).ok())
+}
+
+fn lex_shell_line_with<F>(line: &str, mut lookup: F) -> Result<Vec<String>, String>
+where
+    F: FnMut(&str) -> Option<String>,
+{
     let characters = line.chars().collect::<Vec<_>>();
-    let mut output = String::with_capacity(line.len() + 8);
+    let mut tokens = Vec::new();
+    let mut current = String::new();
+    let mut started = false;
     let mut quote = None;
     let mut index = 0;
 
     while index < characters.len() {
         let character = characters[index];
+
         if let Some(active_quote) = quote {
-            output.push(character);
             if character == active_quote {
                 quote = None;
-            } else if character == '\\' && active_quote == '"' {
+                index += 1;
+                continue;
+            }
+            if active_quote == '"' && character == char::from(92) {
                 index += 1;
                 if let Some(next) = characters.get(index) {
-                    output.push(*next);
+                    current.push(*next);
+                    started = true;
+                    index += 1;
+                } else {
+                    current.push(char::from(92));
+                }
+                continue;
+            }
+            if active_quote == '"' && character == '$' {
+                if let Some((value, next_index)) =
+                    expand_variable(&characters, index, &mut lookup)
+                {
+                    current.push_str(&value);
+                    started = true;
+                    index = next_index;
+                    continue;
                 }
             }
+            current.push(character);
+            started = true;
             index += 1;
             continue;
         }
 
-        if character == '\\' {
-            output.push(character);
+        if character.is_whitespace() {
+            if started {
+                tokens.push(std::mem::take(&mut current));
+                started = false;
+            }
+            index += 1;
+            continue;
+        }
+
+        if character == char::from(92) {
             index += 1;
             if let Some(next) = characters.get(index) {
-                output.push(*next);
+                current.push(*next);
+                started = true;
+                index += 1;
+            } else {
+                current.push(char::from(92));
+                started = true;
             }
-            index += 1;
             continue;
         }
-        if character == '"' || character == '\'' {
+
+        if character == char::from(39) || character == '"' {
             quote = Some(character);
-            output.push(character);
+            started = true;
             index += 1;
             continue;
         }
 
-        if character == '2'
-            && (index == 0 || characters[index - 1].is_whitespace())
-            && characters.get(index + 1) == Some(&'>')
-        {
-            output.push_str(" 2>");
-            index += 2;
-            if characters.get(index) == Some(&'>') {
-                output.push('>');
-                index += 1;
+        if character == '$' {
+            if let Some((value, next_index)) = expand_variable(&characters, index, &mut lookup) {
+                current.push_str(&value);
+                started = true;
+                index = next_index;
+                continue;
             }
-            output.push(' ');
+            current.push('$');
+            started = true;
+            index += 1;
+            continue;
+        }
+
+        if character == '~' && !started {
+            let at_word_end = match characters.get(index + 1) {
+                None => true,
+                Some(next) => {
+                    next.is_whitespace() || matches!(next, '/' | '|' | ';' | '<' | '>')
+                }
+            };
+            if at_word_end {
+                if let Some(home) = lookup("HOME") {
+                    current.push_str(&home);
+                    started = true;
+                    index += 1;
+                    continue;
+                }
+            }
+        }
+
+        if character == '2' && !started && characters.get(index + 1) == Some(&'>') {
+            if characters.get(index + 2) == Some(&'>') {
+                tokens.push("2>>".to_owned());
+                index += 3;
+            } else {
+                tokens.push("2>".to_owned());
+                index += 2;
+            }
             continue;
         }
 
         if matches!(character, '|' | '>' | '<' | ';') {
-            output.push(' ');
-            output.push(character);
-            index += 1;
-            if character == '>' && characters.get(index) == Some(&'>') {
-                output.push('>');
+            if started {
+                tokens.push(std::mem::take(&mut current));
+                started = false;
+            }
+            if character == '>' && characters.get(index + 1) == Some(&'>') {
+                tokens.push(">>".to_owned());
+                index += 2;
+            } else {
+                tokens.push(character.to_string());
                 index += 1;
             }
-            output.push(' ');
             continue;
         }
 
-        output.push(character);
+        current.push(character);
+        started = true;
         index += 1;
     }
 
-    output
+    if quote.is_some() {
+        return Err("unmatched quote".to_owned());
+    }
+    if started {
+        tokens.push(current);
+    }
+    Ok(tokens)
 }
+
+fn expand_variable<F>(
+    characters: &[char],
+    start: usize,
+    lookup: &mut F,
+) -> Option<(String, usize)>
+where
+    F: FnMut(&str) -> Option<String>,
+{
+    if characters.get(start + 1) == Some(&'{') {
+        let end = (start + 2..characters.len()).find(|index| characters[*index] == '}')?;
+        let name = characters[start + 2..end].iter().collect::<String>();
+        if !valid_variable_name(&name) {
+            return None;
+        }
+        return Some((lookup(&name).unwrap_or_default(), end + 1));
+    }
+
+    let first = *characters.get(start + 1)?;
+    if !first.is_ascii_alphabetic() && first != '_' {
+        return None;
+    }
+    let mut end = start + 2;
+    while characters
+        .get(end)
+        .is_some_and(|character| character.is_ascii_alphanumeric() || *character == '_')
+    {
+        end += 1;
+    }
+    let name = characters[start + 1..end].iter().collect::<String>();
+    Some((lookup(&name).unwrap_or_default(), end))
+}
+
 
 fn run_pipeline(pipeline: &[CommandSpec]) -> Result<(), Box<dyn Error>> {
     for (index, command) in pipeline.iter().enumerate() {
