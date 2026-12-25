@@ -27,7 +27,7 @@ To try the shell on its own:
 cargo run --bin oursh
 ```
 
-oursh currently supports `cd`, `pwd`, `clear`, `export`, `help`, and `exit`, plus launching external programs. Tab completes built-in commands, executables found on `PATH`, and file paths; previous commands can be suggested from history. Basic external-command pipelines (`|`), input/output redirection (`<`, `>`, `>>`, `2>`), and command sequencing (`;`) are supported. Built-ins still run standalone and cannot yet be pipeline stages or redirection targets. It is an early shell, not yet a drop-in replacement for Bash or Zsh; basic `$NAME`/`${NAME}` and `~` expansion are supported without shell-style word splitting. Command substitution, scripting, and job control remain future work.
+oursh currently supports `cd`, `pwd`, `clear`, `export`, `help`, and `exit`, plus launching external programs. Tab completes built-in commands, executables found on `PATH`, and file paths; previous commands can be suggested from history. Basic external-command pipelines (`|`), input/output redirection (`<`, `>`, `>>`, `2>`), command sequencing (`;`), and common DEC mouse tracking modes with SGR mouse reports are supported. Mouse modifiers and mouse-wheel scrollback navigation are not implemented yet. Built-ins still run standalone and cannot yet be pipeline stages or redirection targets. It is an early shell, not yet a drop-in replacement for Bash or Zsh; basic `$NAME`/`${NAME}` and `~` expansion are supported without shell-style word splitting. Command substitution, scripting, and job control remain future work.
 
 ## Development
 
@@ -46,7 +46,7 @@ cargo test --all-targets
 
 ## Direction
 
-Keep the terminal model, parser, PTY, window/input layer, renderer, and shell separate. The renderer now draws cell backgrounds, glyphs, underlines, and the cursor through wgpu. Further rendering work can focus on efficient dirty-cell updates, shaping, and reducing the remaining presentation-buffer overhead. Terminal compatibility work still includes grapheme-cluster and combining-mark shaping, clipboard, mouse input, and the Kitty graphics protocol.
+Keep the terminal model, parser, PTY, window/input layer, renderer, and shell separate. The renderer now draws cell backgrounds, glyphs, underlines, and the cursor through wgpu. Further rendering work can focus on efficient dirty-cell updates, shaping, and reducing the remaining presentation-buffer overhead. Terminal compatibility work still includes grapheme-cluster and combining-mark shaping, clipboard integration, focus reporting, and the Kitty graphics protocol.
 
 ## License
 
