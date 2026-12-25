@@ -179,7 +179,7 @@ fn execute(line: &str, previous_directory: &mut PathBuf) -> Result<ShellAction, 
             if command.stdin.is_none() && command.stdout.is_none() && command.stderr.is_none() {
                 if let Some(action) = execute_builtin(&command.arguments, previous_directory)? {
                     if matches!(action, ShellAction::Exit) {
-                        return Ok(action);
+                        return Ok(ShellAction::Exit);
                     }
                     continue;
                 }
