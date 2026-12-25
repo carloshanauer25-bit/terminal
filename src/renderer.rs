@@ -77,6 +77,7 @@ pub struct GpuGlyphRenderer {
     glyph_vertices: Vec<GlyphVertex>,
     decoration_vertices: Vec<GlyphVertex>,
     white_pixel_ready: bool,
+    srgb_output: bool,
 }
 
 impl GpuGlyphRenderer {
@@ -189,6 +190,11 @@ impl GpuGlyphRenderer {
             mapped_at_creation: false,
         });
 
+        let srgb_output = matches!(
+            target_format,
+            wgpu::TextureFormat::Bgra8UnormSrgb | wgpu::TextureFormat::Rgba8UnormSrgb
+        );
+
         Self {
             pipeline,
             bind_group,
@@ -202,6 +208,7 @@ impl GpuGlyphRenderer {
             glyph_vertices: Vec::with_capacity(4096),
             decoration_vertices: Vec::with_capacity(1024),
             white_pixel_ready: false,
+            srgb_output,
         }
     }
 
@@ -262,7 +269,7 @@ impl GpuGlyphRenderer {
                 let cell_x = column as f32 * CELL_WIDTH as f32;
                 let cell_y = row as f32 * CELL_HEIGHT as f32;
                 let cell_pixel_width = CELL_WIDTH * usize::from(cell.width.max(1));
-                let background = color_to_rgba(style.background, false, false);
+                let background = color_to_rgba(style.background, false, false, self.srgb_output);
                 push_quad(
                     &mut self.background_vertices,
                     cell_x,
@@ -275,7 +282,7 @@ impl GpuGlyphRenderer {
                     height,
                 );
 
-                let foreground = color_to_rgba(style.foreground, style.bold, true);
+                let foreground = color_to_rgba(style.foreground, style.bold, true, self.srgb_output);
                 if style.underline {
                     push_quad(
                         &mut self.decoration_vertices,
@@ -336,7 +343,12 @@ impl GpuGlyphRenderer {
                     x + 2.0,
                     y + CELL_HEIGHT as f32,
                     solid_uv,
-                    [0.88, 0.91, 0.96, 0.9],
+                    [
+                        srgb_channel(0.88, self.srgb_output),
+                        srgb_channel(0.91, self.srgb_output),
+                        srgb_channel(0.96, self.srgb_output),
+                        0.9,
+                    ],
                     width,
                     height,
                 );
@@ -370,9 +382,9 @@ impl GpuGlyphRenderer {
                 resolve_target: None,
                 ops: wgpu::Operations {
                     load: wgpu::LoadOp::Clear(wgpu::Color {
-                        r: 0.063,
-                        g: 0.075,
-                        b: 0.106,
+                        r: srgb_channel(16.0 / 255.0, self.srgb_output),
+                        g: srgb_channel(19.0 / 255.0, self.srgb_output),
+                        b: srgb_channel(27.0 / 255.0, self.srgb_output),
                         a: 1.0,
                     }),
                     store: wgpu::StoreOp::Store,
@@ -498,7 +510,18 @@ fn push_quad(
     ]);
 }
 
-fn color_to_rgba(color: Color, bold: bool, foreground: bool) -> [f32; 4] {
+fn srgb_channel(value: f32, srgb_output: bool) -> f32 {
+    if !srgb_output {
+        return value;
+    }
+    if value <= 0.04045 {
+        value / 12.92
+    } else {
+        ((value + 0.055) / 1.055).powf(2.4)
+    }
+}
+
+fn color_to_rgba(color: Color, bold: bool, foreground: bool, srgb_output: bool) -> [f32; 4] {
     let value = match color {
         Color::Default => if foreground { 0xD8DEE9 } else { 0x10131B },
         Color::Rgb { r, g, b } => (u32::from(r) << 16) | (u32::from(g) << 8) | u32::from(b),
@@ -538,9 +561,9 @@ fn color_to_rgba(color: Color, bold: bool, foreground: bool) -> [f32; 4] {
     };
 
     [
-        ((value >> 16) & 0xff) as f32 / 255.0,
-        ((value >> 8) & 0xff) as f32 / 255.0,
-        (value & 0xff) as f32 / 255.0,
+        srgb_channel(((value >> 16) & 0xff) as f32 / 255.0, srgb_output),
+        srgb_channel(((value >> 8) & 0xff) as f32 / 255.0, srgb_output),
+        srgb_channel((value & 0xff) as f32 / 255.0, srgb_output),
         1.0,
     ]
 }
