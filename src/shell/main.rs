@@ -231,8 +231,9 @@ fn execute(
                 suggestion.green().bold()
             );
             match editor.readline(&prompt) {
-                Ok(answer) if answer.trim().is_empty()
-                    || matches!(answer.trim().to_ascii_lowercase().as_str(), "y" | "yes") =>
+                Ok(answer)
+                    if answer.trim().is_empty()
+                        || matches!(answer.trim().to_ascii_lowercase().as_str(), "y" | "yes") =>
                 {
                     *name = suggestion;
                 }
@@ -335,10 +336,7 @@ fn suggest_command(command: &str) -> Option<String> {
     suggest_command_from(command, available_commands())
 }
 
-fn suggest_command_from(
-    command: &str,
-    candidates: Vec<String>,
-) -> Option<String> {
+fn suggest_command_from(command: &str, candidates: Vec<String>) -> Option<String> {
     let mut matches = candidates
         .into_iter()
         .map(|candidate| {
