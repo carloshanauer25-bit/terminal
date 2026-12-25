@@ -93,7 +93,10 @@ impl WindowManager {
             window.minimized = true;
         }
         if self.active_window == Some(id) {
-            self.active_window = self.windows.iter().rev()
+            self.active_window = self
+                .windows
+                .iter()
+                .rev()
                 .find(|window| window.open && !window.minimized)
                 .map(|window| window.id);
         }
@@ -107,7 +110,11 @@ impl WindowManager {
     }
 
     pub fn focus(&mut self, id: u64) {
-        if self.windows.iter().any(|window| window.id == id && window.open && !window.minimized) {
+        if self
+            .windows
+            .iter()
+            .any(|window| window.id == id && window.open && !window.minimized)
+        {
             self.active_window = Some(id);
         }
     }
@@ -115,7 +122,10 @@ impl WindowManager {
     pub fn close(&mut self, id: u64) {
         self.windows.retain(|window| window.id != id);
         if self.active_window == Some(id) {
-            self.active_window = self.windows.iter().rev()
+            self.active_window = self
+                .windows
+                .iter()
+                .rev()
                 .find(|window| !window.minimized)
                 .map(|window| window.id);
         }
@@ -195,7 +205,8 @@ impl TerminalDesktop {
     }
 
     fn open_app(&mut self, app: DesktopApp) {
-        self.window_manager.open_on_workspace(app, self.active_workspace);
+        self.window_manager
+            .open_on_workspace(app, self.active_workspace);
         self.launcher_open = false;
     }
 
@@ -206,20 +217,31 @@ impl TerminalDesktop {
             .inner_margin(egui::Margin::symmetric(16, 10))
             .show(ui, |ui| {
                 ui.horizontal_centered(|ui| {
-                    ui.label(RichText::new("◈  TERMINAL DESKTOP").strong().size(14.0).color(TEXT));
+                    ui.label(
+                        RichText::new("◈  TERMINAL DESKTOP")
+                            .strong()
+                            .size(14.0)
+                            .color(TEXT),
+                    );
                     ui.add_space(18.0);
-                    if ui.add(
-                        egui::Button::new(RichText::new("⌕  Search apps and files").color(MUTED))
+                    if ui
+                        .add(
+                            egui::Button::new(
+                                RichText::new("⌕  Search apps and files").color(MUTED),
+                            )
                             .fill(SURFACE)
                             .min_size(Vec2::new(230.0, 32.0)),
-                    ).clicked() {
+                        )
+                        .clicked()
+                    {
                         self.launcher_open = true;
                     }
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                         ui.label(RichText::new("●  RUNNING ON NIRI").size(11.0).color(GREEN));
                         ui.add_space(14.0);
                         if ui.small_button("›").clicked() {
-                            self.active_workspace = self.active_workspace % self.workspace_count + 1;
+                            self.active_workspace =
+                                self.active_workspace % self.workspace_count + 1;
                         }
                         if ui.small_button("‹").clicked() {
                             self.active_workspace = if self.active_workspace == 1 {
@@ -228,8 +250,11 @@ impl TerminalDesktop {
                                 self.active_workspace - 1
                             };
                         }
-                        ui.label(RichText::new(format!("WORKSPACE {}", self.active_workspace))
-                            .size(11.0).color(MUTED));
+                        ui.label(
+                            RichText::new(format!("WORKSPACE {}", self.active_workspace))
+                                .size(11.0)
+                                .color(MUTED),
+                        );
                     });
                 });
             });
@@ -251,22 +276,25 @@ impl TerminalDesktop {
                         (Page::Settings, "Settings"),
                     ] {
                         let color = if self.page == page { ACCENT } else { MUTED };
-                        let button = egui::Button::new(
-                            RichText::new(page.icon()).size(23.0).color(color),
-                        )
-                        .fill(if self.page == page { RAISED } else { SIDEBAR })
-                        .min_size(Vec2::new(46.0, 46.0));
+                        let button =
+                            egui::Button::new(RichText::new(page.icon()).size(23.0).color(color))
+                                .fill(if self.page == page { RAISED } else { SIDEBAR })
+                                .min_size(Vec2::new(46.0, 46.0));
                         if ui.add(button).on_hover_text(label).clicked() {
                             self.page = page;
                         }
                         ui.add_space(7.0);
                     }
                     ui.with_layout(Layout::bottom_up(Align::Center), |ui| {
-                        if ui.add(
-                            egui::Button::new(RichText::new("＋").size(24.0).color(GREEN))
-                                .fill(SURFACE)
-                                .min_size(Vec2::new(46.0, 46.0)),
-                        ).on_hover_text("Open application launcher").clicked() {
+                        if ui
+                            .add(
+                                egui::Button::new(RichText::new("＋").size(24.0).color(GREEN))
+                                    .fill(SURFACE)
+                                    .min_size(Vec2::new(46.0, 46.0)),
+                            )
+                            .on_hover_text("Open application launcher")
+                            .clicked()
+                        {
                             self.launcher_open = true;
                         }
                     });
@@ -288,11 +316,10 @@ impl TerminalDesktop {
                         DesktopApp::Browser,
                         DesktopApp::Settings,
                     ] {
-                        let button = egui::Button::new(
-                            RichText::new(app.icon()).size(22.0).color(TEXT),
-                        )
-                        .fill(SURFACE)
-                        .min_size(Vec2::new(52.0, 46.0));
+                        let button =
+                            egui::Button::new(RichText::new(app.icon()).size(22.0).color(TEXT))
+                                .fill(SURFACE)
+                                .min_size(Vec2::new(52.0, 46.0));
                         if ui.add(button).on_hover_text(app.title()).clicked() {
                             self.open_app(app);
                         }
@@ -306,10 +333,14 @@ impl TerminalDesktop {
         ui.horizontal(|ui| {
             ui.heading(RichText::new(self.page.title()).size(25.0).color(TEXT));
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                ui.label(RichText::new(format!(
-                    "WORKSPACE {:02} / {:02}",
-                    self.active_workspace, self.workspace_count
-                )).size(11.0).color(MUTED));
+                ui.label(
+                    RichText::new(format!(
+                        "WORKSPACE {:02} / {:02}",
+                        self.active_workspace, self.workspace_count
+                    ))
+                    .size(11.0)
+                    .color(MUTED),
+                );
             });
         });
         ui.add_space(18.0);
@@ -338,12 +369,18 @@ impl TerminalDesktop {
             .show(ui, |ui| {
                 ui.horizontal(|ui| {
                     ui.vertical(|ui| {
-                        ui.label(RichText::new("A workspace built around your apps")
-                            .size(22.0).strong().color(TEXT));
+                        ui.label(
+                            RichText::new("A workspace built around your apps")
+                                .size(22.0)
+                                .strong()
+                                .color(TEXT),
+                        );
                         ui.add_space(6.0);
-                        ui.label(RichText::new(
-                            "One shell, one visual environment, and room to grow.",
-                        ).size(14.0).color(MUTED));
+                        ui.label(
+                            RichText::new("One shell, one visual environment, and room to grow.")
+                                .size(14.0)
+                                .color(MUTED),
+                        );
                         ui.add_space(18.0);
                         if ui.button("＋  Open app launcher").clicked() {
                             self.launcher_open = true;
@@ -357,7 +394,12 @@ impl TerminalDesktop {
 
         ui.add_space(24.0);
         ui.horizontal(|ui| {
-            ui.label(RichText::new("PINNED APPLICATIONS").size(11.0).strong().color(MUTED));
+            ui.label(
+                RichText::new("PINNED APPLICATIONS")
+                    .size(11.0)
+                    .strong()
+                    .color(MUTED),
+            );
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 if ui.small_button("View all").clicked() {
                     self.page = Page::Apps;
@@ -396,7 +438,12 @@ impl TerminalDesktop {
         });
 
         ui.add_space(22.0);
-        ui.label(RichText::new("WINDOW MANAGER").size(11.0).strong().color(MUTED));
+        ui.label(
+            RichText::new("WINDOW MANAGER")
+                .size(11.0)
+                .strong()
+                .color(MUTED),
+        );
         ui.add_space(8.0);
         egui::Frame::new()
             .fill(SURFACE)
@@ -405,8 +452,12 @@ impl TerminalDesktop {
             .inner_margin(egui::Margin::same(14))
             .show(ui, |ui| {
                 let open_count = self.window_manager.windows().len();
-                let minimized_count = self.window_manager.windows()
-                    .iter().filter(|window| window.minimized).count();
+                let minimized_count = self
+                    .window_manager
+                    .windows()
+                    .iter()
+                    .filter(|window| window.minimized)
+                    .count();
                 ui.horizontal(|ui| {
                     ui.label(RichText::new(format!("{open_count} open windows")).color(TEXT));
                     ui.label(RichText::new(format!("· {minimized_count} minimized")).color(MUTED));
@@ -416,7 +467,9 @@ impl TerminalDesktop {
                         }
                     });
                 });
-                let minimized = self.window_manager.windows()
+                let minimized = self
+                    .window_manager
+                    .windows()
                     .iter()
                     .filter(|window| window.minimized)
                     .map(|window| (window.id, window.app.title()))
@@ -432,7 +485,11 @@ impl TerminalDesktop {
     }
 
     fn apps_page(&mut self, ui: &mut egui::Ui) {
-        ui.label(RichText::new("Your application library").size(14.0).color(MUTED));
+        ui.label(
+            RichText::new("Your application library")
+                .size(14.0)
+                .color(MUTED),
+        );
         ui.add_space(16.0);
         ui.horizontal_wrapped(|ui| {
             for app in [
@@ -461,8 +518,11 @@ impl TerminalDesktop {
     }
 
     fn workspaces_page(&mut self, ui: &mut egui::Ui) {
-        ui.label(RichText::new("Keep different tasks in separate spaces.")
-            .size(14.0).color(MUTED));
+        ui.label(
+            RichText::new("Keep different tasks in separate spaces.")
+                .size(14.0)
+                .color(MUTED),
+        );
         ui.add_space(16.0);
         ui.horizontal_wrapped(|ui| {
             for workspace in 1..=self.workspace_count {
@@ -477,13 +537,33 @@ impl TerminalDesktop {
                     .inner_margin(egui::Margin::same(18))
                     .show(ui, |ui| {
                         ui.set_min_size(Vec2::new(170.0, 94.0));
-                        ui.label(RichText::new(format!("SPACE 0{workspace}"))
-                            .size(11.0).strong().color(MUTED));
-                        ui.label(RichText::new(if selected { "Current workspace" } else { "Workspace" })
-                            .size(16.0).strong().color(TEXT));
-                        let count = self.window_manager.windows()
-                            .iter().filter(|window| window.workspace == workspace).count();
-                        ui.label(RichText::new(format!("{count} windows")).size(11.0).color(MUTED));
+                        ui.label(
+                            RichText::new(format!("SPACE 0{workspace}"))
+                                .size(11.0)
+                                .strong()
+                                .color(MUTED),
+                        );
+                        ui.label(
+                            RichText::new(if selected {
+                                "Current workspace"
+                            } else {
+                                "Workspace"
+                            })
+                            .size(16.0)
+                            .strong()
+                            .color(TEXT),
+                        );
+                        let count = self
+                            .window_manager
+                            .windows()
+                            .iter()
+                            .filter(|window| window.workspace == workspace)
+                            .count();
+                        ui.label(
+                            RichText::new(format!("{count} windows"))
+                                .size(11.0)
+                                .color(MUTED),
+                        );
                         if !selected && ui.button("Switch here").clicked() {
                             self.active_workspace = workspace;
                         }
@@ -491,9 +571,17 @@ impl TerminalDesktop {
             }
         });
         ui.add_space(24.0);
-        ui.label(RichText::new("WINDOW ASSIGNMENTS").size(11.0).strong().color(MUTED));
+        ui.label(
+            RichText::new("WINDOW ASSIGNMENTS")
+                .size(11.0)
+                .strong()
+                .color(MUTED),
+        );
         ui.add_space(8.0);
-        let windows = self.window_manager.windows().iter()
+        let windows = self
+            .window_manager
+            .windows()
+            .iter()
             .map(|window| (window.id, window.app, window.workspace, window.minimized))
             .collect::<Vec<_>>();
         for (id, app, current_workspace, minimized) in windows {
@@ -506,13 +594,21 @@ impl TerminalDesktop {
                     .selected_text(format!("Workspace {current_workspace}"))
                     .show_ui(ui, |ui| {
                         for workspace in 1..=self.workspace_count {
-                            if ui.selectable_value(
-                                &mut self.window_manager.windows_mut()
-                                    .iter_mut().find(|window| window.id == id)
-                                    .expect("window exists").workspace,
-                                workspace,
-                                format!("Workspace {workspace}"),
-                            ).clicked() && workspace == self.active_workspace {
+                            if ui
+                                .selectable_value(
+                                    &mut self
+                                        .window_manager
+                                        .windows_mut()
+                                        .iter_mut()
+                                        .find(|window| window.id == id)
+                                        .expect("window exists")
+                                        .workspace,
+                                    workspace,
+                                    format!("Workspace {workspace}"),
+                                )
+                                .clicked()
+                                && workspace == self.active_workspace
+                            {
                                 self.window_manager.restore(id);
                             }
                         }
@@ -522,8 +618,11 @@ impl TerminalDesktop {
     }
 
     fn settings_page(&mut self, ui: &mut egui::Ui) {
-        ui.label(RichText::new("The desktop is still running as a regular application.")
-            .size(14.0).color(MUTED));
+        ui.label(
+            RichText::new("The desktop is still running as a regular application.")
+                .size(14.0)
+                .color(MUTED),
+        );
         ui.add_space(16.0);
         egui::Frame::new()
             .fill(SURFACE)
@@ -531,18 +630,29 @@ impl TerminalDesktop {
             .corner_radius(egui::CornerRadius::same(14))
             .inner_margin(egui::Margin::same(18))
             .show(ui, |ui| {
-                ui.label(RichText::new("Session safety").size(17.0).strong().color(TEXT));
+                ui.label(
+                    RichText::new("Session safety")
+                        .size(17.0)
+                        .strong()
+                        .color(TEXT),
+                );
                 ui.add_space(8.0);
                 ui.label(RichText::new("Host environment").color(MUTED));
                 ui.label(RichText::new("Niri remains the system window manager.").color(TEXT));
                 ui.add_space(8.0);
                 ui.label(RichText::new("Login and startup").color(MUTED));
-                ui.label(RichText::new("No login session, compositor, or autostart settings are modified.")
-                    .color(TEXT));
+                ui.label(
+                    RichText::new(
+                        "No login session, compositor, or autostart settings are modified.",
+                    )
+                    .color(TEXT),
+                );
                 ui.add_space(8.0);
                 ui.label(RichText::new("Appearance").color(MUTED));
-                ui.label(RichText::new("Dark theme preview · customization controls are not wired yet.")
-                    .color(TEXT));
+                ui.label(
+                    RichText::new("Dark theme preview · customization controls are not wired yet.")
+                        .color(TEXT),
+                );
             });
     }
 
@@ -623,7 +733,10 @@ impl TerminalDesktop {
             if window.minimized {
                 minimized.push(window.id);
             }
-            if response.as_ref().is_some_and(|response| response.response.clicked()) {
+            if response
+                .as_ref()
+                .is_some_and(|response| response.response.clicked())
+            {
                 focused.push(window.id);
             }
         }
@@ -655,7 +768,12 @@ impl TerminalDesktop {
                     .show(ui, |ui| {
                         ui.set_min_width(390.0);
                         ui.horizontal(|ui| {
-                            ui.label(RichText::new("App launcher").size(19.0).strong().color(TEXT));
+                            ui.label(
+                                RichText::new("App launcher")
+                                    .size(19.0)
+                                    .strong()
+                                    .color(TEXT),
+                            );
                             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                                 if ui.small_button("✕").clicked() {
                                     self.launcher_open = false;
@@ -675,19 +793,27 @@ impl TerminalDesktop {
                             DesktopApp::Browser,
                             DesktopApp::Settings,
                         ] {
-                            if !app.title().to_lowercase()
+                            if !app
+                                .title()
+                                .to_lowercase()
                                 .contains(&self.launcher_query.to_lowercase())
                             {
                                 continue;
                             }
-                            let clicked = ui.add(
-                                egui::Button::new(
-                                    RichText::new(format!("{}     {}     ↗", app.icon(), app.title()))
+                            let clicked = ui
+                                .add(
+                                    egui::Button::new(
+                                        RichText::new(format!(
+                                            "{}     {}     ↗",
+                                            app.icon(),
+                                            app.title()
+                                        ))
                                         .color(TEXT),
+                                    )
+                                    .fill(RAISED)
+                                    .min_size(Vec2::new(350.0, 42.0)),
                                 )
-                                .fill(RAISED)
-                                .min_size(Vec2::new(350.0, 42.0)),
-                            ).clicked();
+                                .clicked();
                             if clicked {
                                 self.open_app(app);
                             }
@@ -700,12 +826,16 @@ impl TerminalDesktop {
 impl eframe::App for TerminalDesktop {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
-        let (previous_workspace, next_workspace) = ctx.input(|input| (
-            input.key_pressed(egui::Key::ArrowLeft)
-                && input.modifiers.ctrl && input.modifiers.alt,
-            input.key_pressed(egui::Key::ArrowRight)
-                && input.modifiers.ctrl && input.modifiers.alt,
-        ));
+        let (previous_workspace, next_workspace) = ctx.input(|input| {
+            (
+                input.key_pressed(egui::Key::ArrowLeft)
+                    && input.modifiers.ctrl
+                    && input.modifiers.alt,
+                input.key_pressed(egui::Key::ArrowRight)
+                    && input.modifiers.ctrl
+                    && input.modifiers.alt,
+            )
+        });
         if previous_workspace {
             self.active_workspace = if self.active_workspace == 1 {
                 self.workspace_count
