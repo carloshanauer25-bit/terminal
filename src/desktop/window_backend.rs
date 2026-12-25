@@ -89,6 +89,10 @@ fn list_niri_windows() -> Result<Vec<ExternalWindow>, String> {
 
     let value: serde_json::Value = serde_json::from_slice(&output.stdout)
         .map_err(|error| format!("Could not parse Niri window list: {error}"))?;
+    parse_window_list(value)
+}
+
+fn parse_window_list(value: serde_json::Value) -> Result<Vec<ExternalWindow>, String> {
     let windows = value
         .pointer("/Ok/Windows")
         .or_else(|| value.get("Windows"))
@@ -157,22 +161,24 @@ mod tests {
                 }]
             }
         });
-        let windows = value
-            .pointer("/Ok/Windows")
-            .and_then(serde_json::Value::as_array)
-            .unwrap();
-        let window = &windows[0];
-        assert_eq!(window["id"].as_u64(), Some(42));
-        assert_eq!(window["app_id"].as_str(), Some("steam_app_123"));
-        assert_eq!(window["pid"].as_i64(), Some(9001));
-        assert_eq!(window["is_focused"].as_bool(), Some(true));
+        let windows = parse_window_list(value).unwrap();
+        assert_eq!(windows.len(), 1);
+        assert_eq!(windows[0].id, 42);
+        assert_eq!(windows[0].title, "Game");
+        assert_eq!(windows[0].app_id, "steam_app_123");
+        assert_eq!(windows[0].pid, Some(9001));
+        assert!(windows[0].is_focused);
     }
 
     #[test]
     fn missing_optional_window_metadata_has_safe_defaults() {
-        let value = serde_json::json!({"id": 7});
-        assert_eq!(value["id"].as_u64(), Some(7));
-        assert!(value.get("title").is_none());
-        assert!(value.get("pid").is_none());
+        let windows = parse_window_list(serde_json::json!({
+            "Windows": [{"id": 7}]
+        }))
+        .unwrap();
+        assert_eq!(windows[0].title, "Untitled window");
+        assert_eq!(windows[0].app_id, "unknown");
+        assert_eq!(windows[0].pid, None);
+        assert!(!windows[0].is_focused);
     }
 }
