@@ -178,7 +178,9 @@ fn font_candidates() -> Vec<&'static str> {
 #[cfg(not(any(target_os = "linux", target_os = "macos", target_os = "windows")))]
 fn font_candidates() -> Vec<&'static str> {
     Vec::new()
-}\n\nfn special_key_to_bytes(key: PhysicalKey, control: bool) -> Option<Vec<u8>> {
+}
+
+fn special_key_to_bytes(key: PhysicalKey, control: bool) -> Option<Vec<u8>> {
     let PhysicalKey::Code(code) = key else {
         return None;
     };
