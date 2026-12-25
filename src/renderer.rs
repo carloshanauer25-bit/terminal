@@ -235,9 +235,7 @@ impl GpuGlyphRenderer {
                 let color = color_to_rgba(style.foreground, style.bold);
                 let cell_pixel_width = CELL_WIDTH * usize::from(cell.width);
                 let glyph_offset = cell_pixel_width.saturating_sub(glyph.width as usize) / 2;
-                let x = column as f32 * CELL_WIDTH as f32
-                    + glyph.xmin as f32
-                    + glyph_offset as f32;
+                let x = column as f32 * CELL_WIDTH as f32 + glyph.xmin as f32 + glyph_offset as f32;
                 let baseline = row as f32 * CELL_HEIGHT as f32 + CELL_HEIGHT as f32 - 3.0;
                 let y = baseline - glyph.height as f32 - glyph.ymin as f32;
                 let x0 = x * 2.0 / width - 1.0;
