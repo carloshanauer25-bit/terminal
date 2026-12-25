@@ -11,7 +11,7 @@ The goal is a beautiful, fast everyday terminal with its own terminal model, ren
 The project includes:
 - A screen model, incremental VT parser, and PTY session layer.
 - A native winit window with a wgpu-backed surface and paced redraw loop.
-- A GPU glyph atlas: glyphs are rasterized once, uploaded to a texture, and drawn with a wgpu shader. Cell backgrounds and decorations are still composed in the CPU pixel buffer.
+- A GPU cell renderer: backgrounds, glyphs, underlines, and the cursor are drawn with wgpu geometry and a shader. Glyphs are rasterized once into a cached texture atlas.
 - **oursh**, an interactive Rust shell with a two-line prompt, current-directory and Git-branch context, persistent history, command/path completion, history suggestions, and starter built-ins.
 
 The terminal launches a sibling `oursh` executable when available. Build both programs with:
@@ -46,7 +46,7 @@ cargo test --all-targets
 
 ## Direction
 
-Keep the terminal model, parser, PTY, window/input layer, renderer, and shell separate. The renderer now uses a GPU glyph atlas and shader for text. The next rendering step is moving cell backgrounds and decorations into the GPU pipeline too. Terminal compatibility work still includes grapheme-cluster and combining-mark shaping, clipboard, mouse input, and the Kitty graphics protocol.
+Keep the terminal model, parser, PTY, window/input layer, renderer, and shell separate. The renderer now draws cell backgrounds, glyphs, underlines, and the cursor through wgpu. Further rendering work can focus on efficient dirty-cell updates, shaping, and reducing the remaining presentation-buffer overhead. Terminal compatibility work still includes grapheme-cluster and combining-mark shaping, clipboard, mouse input, and the Kitty graphics protocol.
 
 ## License
 
