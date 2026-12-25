@@ -622,3 +622,39 @@ mod tests {
         assert!(segment.contains("colored"));
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_pipelines_and_output_redirection() {
+        let parsed = parse_shell_line(r#"printf "a|b" | tr a-z A-Z > result.txt"#)
+            .expect("parse pipeline");
+        assert_eq!(parsed.len(), 1);
+        assert_eq!(parsed[0].len(), 2);
+        assert_eq!(parsed[0][0].arguments, ["printf", "a|b"]);
+        assert_eq!(parsed[0][1].arguments, ["tr", "a-z", "A-Z"]);
+        let output = parsed[0][1].stdout.as_ref().expect("output redirect");
+        assert_eq!(output.path, "result.txt");
+        assert!(!output.append);
+    }
+
+    #[test]
+    fn parses_input_error_append_and_command_sequences() {
+        let parsed = parse_shell_line("cat < input.txt 2>> errors.log ; pwd")
+            .expect("parse redirections and sequence");
+        assert_eq!(parsed.len(), 2);
+        assert_eq!(parsed[0][0].stdin.as_deref(), Some("input.txt"));
+        let errors = parsed[0][0].stderr.as_ref().expect("error redirect");
+        assert_eq!(errors.path, "errors.log");
+        assert!(errors.append);
+        assert_eq!(parsed[1][0].arguments, ["pwd"]);
+    }
+
+    #[test]
+    fn rejects_a_trailing_pipeline_operator() {
+        assert!(parse_shell_line("printf hello |").is_err());
+    }
+}
+
