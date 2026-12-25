@@ -30,13 +30,13 @@ fn main() -> Result<(), Box<dyn Error>> {
     let (mut window_width, mut window_height) = window.get_size();
     let mut buffer = vec![0_u32; window_width * window_height];
 
-    while window.is_open() && !window.is_key_down(Key::Escape) {
+    while window.is_open() {
         terminal.process_output()?;
 
         let (next_width, next_height) = window.get_size();
         if next_width != window_width || next_height != window_height {
-            window_width = next_width.max(CELL_WIDTH);
-            window_height = next_height.max(CELL_HEIGHT);
+            window_width = next_width;
+            window_height = next_height;
             columns = (window_width / CELL_WIDTH).max(1);
             rows = (window_height / CELL_HEIGHT).max(1);
             terminal.resize(columns, rows)?;
