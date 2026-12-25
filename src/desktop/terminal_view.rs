@@ -34,12 +34,24 @@ impl TerminalPane {
             Terminal::spawn_default(columns, rows, 10_000)?
         };
 
-        Ok(Self {
+        Ok(Self::from_terminal(terminal, columns, rows))
+    }
+
+    /// Launch an existing terminal application (for example, Yazi) in its own PTY.
+    pub fn new_command(program: &str, args: &[&str]) -> io::Result<Self> {
+        let columns = 72;
+        let rows = 16;
+        let terminal = Terminal::spawn(program, args, columns, rows, 10_000)?;
+        Ok(Self::from_terminal(terminal, columns, rows))
+    }
+
+    fn from_terminal(terminal: Terminal, columns: usize, rows: usize) -> Self {
+        Self {
             terminal,
             columns,
             rows,
             last_error: None,
-        })
+        }
     }
 
     pub fn ui(&mut self, ui: &mut egui::Ui, active: bool) {
