@@ -218,11 +218,7 @@ fn mouse_report(sgr: bool, button: u8, column: usize, row: usize, release: bool)
     let x = column + 1;
     let y = row + 1;
     if sgr {
-        format!(
-            "\x1b[<{button};{x};{y}{}",
-            if release { 'm' } else { 'M' }
-        )
-        .into_bytes()
+        format!("\x1b[<{button};{x};{y}{}", if release { 'm' } else { 'M' }).into_bytes()
     } else {
         vec![
             0x1b,
