@@ -1,0 +1,26 @@
+name: Validate Terminal Desktop prototype
+
+on:
+  push:
+    branches: [feat/terminal-desktop-foundation]
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feat/terminal-desktop-foundation
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt
+      - uses: Swatinem/rust-cache@v2
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+      - name: Compile all targets
+        run: cargo check --all-targets
+      - name: Run tests
+        run: cargo test --all-targets
