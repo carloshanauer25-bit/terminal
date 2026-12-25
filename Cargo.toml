@@ -30,3 +30,4 @@ owo-colors = "4"
 rio-vt = { version = "=0.5.32", default-features = false }
 
 [dev-dependencies]
+eframe = "=0.38.1"
