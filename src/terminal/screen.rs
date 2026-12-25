@@ -72,6 +72,16 @@ struct ScreenBuffer {
     scroll_bottom: usize,
 }
 
+/// Mouse tracking modes requested by full-screen terminal applications.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum MouseTracking {
+    #[default]
+    Disabled,
+    Press,
+    ButtonMotion,
+    AnyMotion,
+}
+
 /// A fixed-size visible screen with bounded scrollback.
 #[derive(Clone, Debug)]
 pub struct Screen {
@@ -87,6 +97,8 @@ pub struct Screen {
     scroll_bottom: usize,
     primary: Option<ScreenBuffer>,
     cursor_visible: bool,
+    mouse_tracking: MouseTracking,
+    sgr_mouse: bool,
 }
 
 impl Screen {
@@ -106,6 +118,8 @@ impl Screen {
             scroll_bottom: height - 1,
             primary: None,
             cursor_visible: true,
+            mouse_tracking: MouseTracking::Disabled,
+            sgr_mouse: false,
         }
     }
 
@@ -127,6 +141,28 @@ impl Screen {
 
     pub fn cursor_visible(&self) -> bool {
         self.cursor_visible
+    }
+
+    pub fn mouse_tracking(&self) -> MouseTracking {
+        self.mouse_tracking
+    }
+
+    pub fn set_mouse_tracking(&mut self, mode: MouseTracking) {
+        self.mouse_tracking = mode;
+    }
+
+    pub fn clear_mouse_tracking(&mut self, mode: MouseTracking) {
+        if self.mouse_tracking == mode {
+            self.mouse_tracking = MouseTracking::Disabled;
+        }
+    }
+
+    pub fn sgr_mouse(&self) -> bool {
+        self.sgr_mouse
+    }
+
+    pub fn set_sgr_mouse(&mut self, enabled: bool) {
+        self.sgr_mouse = enabled;
     }
 
     pub fn set_cursor_visible(&mut self, visible: bool) {
@@ -382,6 +418,8 @@ impl Screen {
         self.scroll_top = 0;
         self.scroll_bottom = self.height - 1;
         self.cursor_visible = true;
+        self.mouse_tracking = MouseTracking::Disabled;
+        self.sgr_mouse = false;
     }
 
     /// Resize while preserving the top-left portion of existing content.
