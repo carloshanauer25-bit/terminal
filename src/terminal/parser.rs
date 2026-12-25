@@ -170,7 +170,7 @@ impl Perform for ScreenPerformer<'_> {
                 self.screen.carriage_return();
             }
             b'M' => self.screen.reverse_index(),
-            b'c' => self.screen.clear(),
+            b'c' => self.screen.reset(),
             _ => {}
         }
     }
