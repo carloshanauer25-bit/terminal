@@ -3,7 +3,8 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use crate::terminal::{Color, Terminal};
-use eframe::egui::{self, Color32, FontId, LayoutJob, TextFormat, Vec2};
+use eframe::egui::{self, Color32, FontId, TextFormat, Vec2};
+use eframe::egui::text::LayoutJob;
 
 const DEFAULT_FOREGROUND: Color32 = Color32::from_rgb(220, 226, 236);
 const DEFAULT_BACKGROUND: Color32 = Color32::from_rgb(10, 13, 19);
