@@ -64,6 +64,11 @@ impl WindowBackend {
         }
     }
 
+    pub fn refresh_now(&mut self) {
+        self.last_refresh = None;
+        self.refresh_if_due();
+    }
+
     pub fn focus(&self, id: u64) -> Result<(), String> {
         run_niri_action(&["focus-window", "--id", &id.to_string()])
     }
