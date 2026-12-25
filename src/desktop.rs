@@ -515,8 +515,7 @@ impl TerminalDesktop {
             for app in [
                 DesktopApp::Terminal,
                 DesktopApp::Files,
-                DesktopApp::Browser,
-                DesktopApp::Settings,
+                DesktopApp::Steam,
             ] {
                 egui::Frame::new()
                     .fill(SURFACE)
@@ -823,8 +822,7 @@ impl TerminalDesktop {
                         for app in [
                             DesktopApp::Terminal,
                             DesktopApp::Files,
-                            DesktopApp::Browser,
-                            DesktopApp::Settings,
+                            DesktopApp::Steam,
                         ] {
                             if !app
                                 .title()
