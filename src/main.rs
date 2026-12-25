@@ -79,7 +79,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                 let control = modifiers.control_key();
                 if !control {
                     if let Some(text) = event.text.as_ref() {
-                        if !text.is_empty() {
+                        if !text.is_empty() && !text.chars().all(char::is_control) {
                             let _ = terminal.write_input(text.as_bytes());
                         }
                     }
