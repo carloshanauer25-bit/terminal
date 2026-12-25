@@ -2,6 +2,7 @@ use std::error::Error;
 use std::fs;
 use std::path::Path;
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use fontdue::{Font, FontSettings};
 use pixels::{Pixels, SurfaceTexture};
@@ -56,7 +57,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         )?
     };
 
-    event_loop.set_control_flow(ControlFlow::Poll);
+    event_loop.set_control_flow(ControlFlow::WaitUntil(Instant::now()));
     event_loop.run(move |event, target| match event {
         Event::WindowEvent { window_id, event } if window_id == window.id() => match event {
             WindowEvent::CloseRequested => target.exit(),
@@ -99,6 +100,9 @@ fn main() -> Result<(), Box<dyn Error>> {
         },
         Event::AboutToWait => {
             window.request_redraw();
+            target.set_control_flow(ControlFlow::WaitUntil(
+                Instant::now() + Duration::from_millis(16),
+            ));
         }
         _ => {}
     })?;
