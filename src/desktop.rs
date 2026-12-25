@@ -244,7 +244,7 @@ impl TerminalDesktop {
                 ui.label(RichText::new("Ctrl+Space: Apps").monospace().size(11.0).color(MUTED));
             });
         });
-        ui.label(RichText::new("└" + &"─".repeat(110)).monospace().color(BORDER));
+        ui.label(RichText::new(format!("└{}", "─".repeat(110))).monospace().color(BORDER));
     }
 
     fn sidebar(&mut self, ui: &mut egui::Ui) {
@@ -845,13 +845,9 @@ impl eframe::App for TerminalDesktop {
             ui.add_space(6.0);
             // The workspace is intentionally empty until the user opens an application.
             // App windows are rendered afterward and therefore sit above this desktop canvas.
-            ui.allocate_ui_with_layout(
-                ui.available_size(),
-                Layout::top_down(Align::Min),
-                |_workspace| {},
-            );
+            ui.add_space((ui.available_height() - 44.0).max(0.0));
             ui.label(
-                RichText::new("┌" + &"─".repeat(110))
+                RichText::new(format!("┌{}", "─".repeat(110)))
                     .monospace()
                     .color(BORDER),
             );
@@ -867,7 +863,7 @@ impl eframe::App for TerminalDesktop {
                     ui.label(RichText::new("│").monospace().color(BORDER));
                 });
             });
-            ui.label(RichText::new("└" + &"─".repeat(110)).monospace().color(BORDER));
+            ui.label(RichText::new(format!("└{}", "─".repeat(110))).monospace().color(BORDER));
         });
         self.windows(&ctx);
         self.launcher(&ctx);
