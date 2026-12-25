@@ -101,9 +101,6 @@ impl DiscoveredApp {
                 .any(|word| word.to_lowercase().contains(&query))
     }
 
-    fn launch(&self) -> std::io::Result<Child> {
-        Command::new(&self.executable).args(&self.args).spawn()
-    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -197,10 +194,23 @@ impl AppRegistry {
         let Some(app) = self.apps.iter().find(|app| app.id == id) else {
             return Err(format!("Application '{id}' is no longer installed"));
         };
-        let mut command = Command::new(&app.executable);
-        command.args(&app.args);
+        let executable = app.executable.clone();
+        let args = app.args.clone();
+        self.launch_command(id, &executable, &args)
+    }
+
+    /// Launch a first-party or built-in external command through the same
+    /// supervisor used for discovered desktop applications.
+    pub fn launch_command(
+        &mut self,
+        id: &str,
+        executable: &str,
+        args: &[String],
+    ) -> Result<u32, String> {
+        let mut command = Command::new(executable);
+        command.args(args);
         // Give each GUI launch its own process group. Many Linux GUI launchers
-        // spawn a real application process and then exit; tracking the group
+        // spawn the real application process and then exit; tracking the group
         // avoids immediately reporting those applications as closed.
         #[cfg(unix)]
         command.process_group(0);
