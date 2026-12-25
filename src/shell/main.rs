@@ -700,5 +700,4 @@ mod shell_parser_tests {
         let _ = std::fs::remove_file(input);
         let _ = std::fs::remove_file(output);
     }
-
 }
