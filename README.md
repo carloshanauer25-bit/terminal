@@ -12,7 +12,7 @@ Current foundations:
 - A reusable terminal model, VT parser, and PTY/session layer.
 - A native terminal frontend.
 - **oursh**, an interactive Rust shell with command completion, persistent history, built-ins, and basic pipelines/redirection.
-- An experimental Terminal Desktop host with workspaces, an application launcher, an internal window model, and a PTY-backed terminal view.
+- An experimental Terminal Desktop host with workspaces, a searchable application launcher, XDG-installed app discovery, an internal window model, and a PTY-backed terminal view.
 
 The desktop prototype is intentionally incomplete. Its current host/UI framework is an implementation detail under evaluation, not the definition of the product.
 
@@ -66,7 +66,7 @@ Applications should be registered through a common application model and launche
 - **Native Terminal Desktop tools:** purpose-built TUIs for settings, app discovery, workspace management, and agent interaction.
 - **External GUI apps and games:** launch and supervise applications such as Steam using Linux desktop integration. Deeper window management/embedding is a separate platform capability and must be validated rather than assumed.
 
-The current prototype opens PTY-backed terminal sessions inside the host surface. Files launches Yazi in a managed PTY when Yazi is installed. Steam can be launched as an external GUI process and is tracked while its launcher entry is open; its native window remains managed by the system compositor and is not embedded. Browser and Settings are not yet implemented and are intentionally not shown as working launcher apps. Terminal selection, clipboard, mouse input, broader VT coverage, and real-machine testing remain incomplete.
+The current prototype opens PTY-backed terminal sessions inside the host surface. Files launches Yazi in a managed PTY when Yazi is installed. The launcher discovers installed Linux applications from XDG `.desktop` entries in user/system application directories, including Flatpak export directories; it refreshes on launcher open and supports manual refresh. Discovered GUI apps are launched directly from their parsed desktop-entry command (without invoking a shell) and their child processes are supervised. Steam can also be launched as an external GUI process; its native window remains managed by the system compositor and is not embedded. Browser and Settings are not yet implemented and are intentionally not shown as working launcher apps. Terminal selection, clipboard, mouse input, broader VT coverage, and real-machine testing remain incomplete.
 
 See [the architecture notes](docs/ARCHITECTURE.md) for the implementation boundaries and staged plan.
 
