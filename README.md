@@ -1,18 +1,29 @@
 # terminal
 
-A native terminal emulator written in Rust, with a bundled shell called **oursh** and the beginning of a terminal-first desktop environment.
+A Rust terminal environment built around a terminal emulator, the `oursh` shell, and a customizable terminal-native desktop.
 
-Linux is the first target. The long-term goal is a polished application environment that can initially run as a normal window on an existing desktop such as Niri, without replacing or modifying the user's current session.
+The goal is not to recreate a conventional graphical desktop environment inside a window. Terminal Desktop should make terminal computing more integrated, approachable, and customizable while keeping terminal applications at the center.
 
 ## Project status
 
-**Early development — experimental.**
+**Early development — experimental. Linux is the first target.**
 
-The project includes:
-- A terminal screen model, incremental VT parser, and PTY session layer.
-- A native winit terminal frontend with a wgpu-backed surface and GPU glyph renderer.
-- **oursh**, an interactive Rust shell with a two-line prompt, directory and Git context, persistent history, command/path completion, history suggestions, and starter built-ins.
-- **Terminal Desktop**, an early native shell built with egui/eframe: navigation rail, app launcher, dock, four workspaces, and an in-process window manager. Its Terminal app window now starts a real PTY session and renders the terminal screen inside the desktop window.
+Current foundations:
+- A reusable terminal model, VT parser, and PTY/session layer.
+- A native terminal frontend.
+- **oursh**, an interactive Rust shell with command completion, persistent history, built-ins, and basic pipelines/redirection.
+- An experimental Terminal Desktop host with workspaces, an application launcher, an internal window model, and a PTY-backed terminal view.
+
+The desktop prototype is intentionally incomplete. Its current host/UI framework is an implementation detail under evaluation, not the definition of the product.
+
+## Product principles
+
+1. **Terminal-native by default.** The desktop is a customizable TUI/dashboard, not a conventional DE with terminal-themed decoration.
+2. **Reuse great terminal applications.** For example, the file manager should host Yazi in a managed terminal session rather than reinventing a graphical file manager. Settings and environment management should be native TUIs.
+3. **Make it approachable.** Discoverable commands, a searchable launcher, sensible defaults, help, onboarding, and visual customization should make the environment easy to learn without requiring users to memorize everything.
+4. **GUI compatibility is a major feature, not the core identity.** Steam, games, browsers, and other graphical applications should be easy to launch and manage. Where technically feasible, provide deeper window integration; otherwise use a clear external-app experience. Do not pretend arbitrary native windows can be embedded in a terminal surface.
+5. **Agents are first-class tools.** Provide an integrated, permission-aware way to ask agents for help, run tasks, and interact with terminal tools.
+6. **Keep the system safe to experiment with.** During early development, Terminal Desktop runs as an ordinary application on the existing desktop. It must not replace the user's compositor, alter login sessions, or enable autostart.
 
 ## Running the applications
 
@@ -40,7 +51,7 @@ Run Terminal Desktop:
 cargo run --bin terminal-desktop
 ```
 
-Terminal Desktop currently runs as an ordinary application window. It does not replace Niri, change login sessions, install a compositor, or start automatically. Its app windows are drawn inside the desktop application's own surface; they are not separate native OS windows.
+Terminal Desktop currently runs as an ordinary application window. It does not replace Niri, change login sessions, install a compositor, or start automatically.
 
 ## oursh
 
@@ -48,13 +59,16 @@ oursh currently supports `cd`, `pwd`, `clear`, `export`, `help`, and `exit`, plu
 
 ## Desktop direction
 
-Terminal Desktop is being built as a host application, not as a replacement for the current desktop environment during early development.
+The intended experience is a terminal-native workspace inspired by projects such as TUIOS: monospaced text, box-drawing borders, keyboard-first navigation, configurable layouts and palettes, and an uncluttered dashboard that can remain empty when no applications are open. Apps and terminal sessions should occupy the foreground; optional widgets and panels must remain configurable and secondary.
 
-The shell includes a navigation rail, search launcher, dock, four workspaces, and an internal window manager with open, focus, minimize, restore, close, and workspace assignment. Windows are movable and resizable inside the host surface. Use Ctrl+Alt+Left/Right to switch workspaces.
+Applications should be registered through a common application model and launched according to their capabilities:
+- **Embedded TUI apps:** run existing tools such as Yazi in managed PTY sessions inside desktop windows or panes.
+- **Native Terminal Desktop tools:** purpose-built TUIs for settings, app discovery, workspace management, and agent interaction.
+- **External GUI apps and games:** launch and supervise applications such as Steam using Linux desktop integration. Deeper window management/embedding is a separate platform capability and must be validated rather than assumed.
 
-The Terminal app window now mounts the reusable terminal model and PTY directly inside the desktop window. It launches the bundled `oursh` executable when available (otherwise the configured system shell), forwards text and common special keys, resizes the PTY with the window, and renders cell foreground/background colors and the cursor. This is the first embedded application view; terminal selection, clipboard, mouse reporting, and complete VT input coverage still need work. Files, Browser, and Settings remain early UI shells. Arbitrary native applications are not yet rendered inside the desktop.
+The current prototype already opens a PTY-backed terminal view inside the host surface. Selection, clipboard, full mouse input, broader VT coverage, and real-machine testing remain incomplete. Files, Browser, and Settings entries are placeholders, not completed applications. Arbitrary GUI application embedding is not implemented.
 
-The next major proof is to mount the real terminal view on demand, then integrate one graphical application with responsive input without spawning a separate OS window. See [the architecture notes](docs/ARCHITECTURE.md).
+See [the architecture notes](docs/ARCHITECTURE.md) for the implementation boundaries and staged plan.
 
 ### Reusing an established terminal core
 
