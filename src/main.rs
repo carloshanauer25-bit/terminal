@@ -4,7 +4,7 @@ use std::path::Path;
 
 use fontdue::{Font, FontSettings};
 use minifb::{Key, KeyRepeat, Window, WindowOptions};
-use terminal::{Color, Screen, Style, Terminal};
+use terminal::{Color, Screen, Terminal};
 
 const CELL_WIDTH: usize = 10;
 const CELL_HEIGHT: usize = 20;
@@ -29,7 +29,7 @@ fn main() -> Result<(), Box<dyn Error>> {
 
     let mut buffer = vec![0_u32; columns * CELL_WIDTH * rows * CELL_HEIGHT];
 
-    while window.is_open() && !window.is_key_down(Key::Escape) {
+    while window.is_open() {
         terminal.process_output()?;
 
         let (window_width, window_height) = window.get_size();
