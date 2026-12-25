@@ -103,8 +103,7 @@ impl GpuGlyphRenderer {
             ..Default::default()
         });
 
-        let bind_group_layout =
-            device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+        let bind_group_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
                 label: Some("terminal-glyph-bind-group-layout"),
                 entries: &[
                     wgpu::BindGroupLayoutEntry {
@@ -247,12 +246,36 @@ impl GpuGlyphRenderer {
                 let v1 = (glyph.atlas_y + glyph.height) as f32 / ATLAS_SIZE as f32;
 
                 self.vertices.extend_from_slice(&[
-                    GlyphVertex { position: [x0, y0], uv: [u0, v0], color },
-                    GlyphVertex { position: [x0, y1], uv: [u0, v1], color },
-                    GlyphVertex { position: [x1, y0], uv: [u1, v0], color },
-                    GlyphVertex { position: [x1, y0], uv: [u1, v0], color },
-                    GlyphVertex { position: [x0, y1], uv: [u0, v1], color },
-                    GlyphVertex { position: [x1, y1], uv: [u1, v1], color },
+                    GlyphVertex {
+                        position: [x0, y0],
+                        uv: [u0, v0],
+                        color,
+                    },
+                    GlyphVertex {
+                        position: [x0, y1],
+                        uv: [u0, v1],
+                        color,
+                    },
+                    GlyphVertex {
+                        position: [x1, y0],
+                        uv: [u1, v0],
+                        color,
+                    },
+                    GlyphVertex {
+                        position: [x1, y0],
+                        uv: [u1, v0],
+                        color,
+                    },
+                    GlyphVertex {
+                        position: [x0, y1],
+                        uv: [u0, v1],
+                        color,
+                    },
+                    GlyphVertex {
+                        position: [x1, y1],
+                        uv: [u1, v1],
+                        color,
+                    },
                 ]);
             }
         }
@@ -363,11 +386,21 @@ fn color_to_rgba(color: Color, bold: bool) -> [f32; 4] {
                 0x5C6370, 0xE06C75, 0x98C379, 0xE5C07B, 0x61AFEF, 0xC678DD, 0x56B6C2, 0xFFFFFF,
             ];
             match index {
-                0..=15 => ANSI[if bold && index < 8 { index as usize + 8 } else { index as usize }],
+                0..=15 => {
+                    ANSI[if bold && index < 8 {
+                        index as usize + 8
+                    } else {
+                        index as usize
+                    }]
+                },
                 16..=231 => {
                     let value = index - 16;
                     let component = |value: u8| {
-                        if value == 0 { 0 } else { 55 + u32::from(value) * 40 }
+                        if value == 0 {
+                            0
+                        } else {
+                            55 + u32::from(value) * 40
+                        }
                     };
                     let red = component(value / 36);
                     let green = component((value % 36) / 6);
