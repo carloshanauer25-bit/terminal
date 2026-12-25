@@ -15,7 +15,7 @@ The project has two cooperating parts: a reusable terminal engine and a desktop 
 
 The terminal engine is exposed from the library crate. The standalone `terminal` binary remains a development frontend that owns a winit window and launches `oursh` as the child process inside its PTY.
 
-The new `terminal-desktop` binary uses egui/eframe to open a separate native host window. The shell includes a left navigation rail, top status/search bar, application launcher, bottom dock, four workspaces, and an internal window model with focus, open, minimize, restore, close, and workspace assignment. Egui owns the in-host window movement and resizing. Ctrl+Alt+Left/Right switches workspaces.
+The new `terminal-desktop` binary uses egui/eframe to open a separate native host window. The shell is moving toward a terminal-native desktop: an intentionally empty workspace by default, a compact text-first workspace header, box-drawing separators, and a keyboard-driven application launcher (Ctrl+Space). Applications open as internal windows over the empty canvas. The previous navigation rail, pinned-app dashboard, and bottom dock are no longer part of the default workspace. Egui owns in-host window movement and resizing. Ctrl+Alt+Left/Right switches workspaces. Optional widgets are a later layer and must remain behind application windows, configurable, and absent by default.
 
 The internal window model is separate from the native Niri window manager. Niri continues to manage the one Terminal Desktop host window like any other application.
 
@@ -25,8 +25,9 @@ The internal window model is separate from the native Niri window manager. Niri 
 2. **First terminal integration implemented:** opening a Terminal app window creates a PTY-backed terminal view inside the host surface and launches bundled `oursh` when available. It forwards text and common special keys, resizes the PTY, and renders the terminal screen through egui. It still needs selection, clipboard, mouse input, broader VT coverage, and real-machine testing.
 3. Prove one graphical application can be rendered inside the desktop surface with responsive input and no unwanted separate OS window. Select a suitable embedding/runtime technology based on the first target application rather than assuming the terminal graphics protocol can embed arbitrary native apps.
 4. Grow the internal window manager: tiling/floating modes, persistent geometry, richer focus/stacking behavior, keyboard shortcuts, and workspace polish.
-5. Replace the Files, Browser, and Settings shells with real application integrations and customization.
-6. Only after repeated real-machine validation should deeper compositor/session integration be considered.
+5. Establish the TUI visual system: configurable palettes, monospaced typography, box-drawing borders, optional panels/widgets, and keyboard-first navigation. Keep the workspace empty by default and ensure application windows stack above any optional widgets.
+6. Replace the Files, Browser, and Settings shells with real application integrations and customization.
+7. Only after repeated real-machine validation should deeper compositor/session integration be considered.
 
 ## Terminal engine details
 
