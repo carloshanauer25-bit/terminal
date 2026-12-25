@@ -217,7 +217,7 @@ impl GpuGlyphRenderer {
                 continue;
             };
             for (column, cell) in cells.iter().enumerate() {
-                if cell.character == ' ' || cell.character.is_control() {
+                if cell.width == 0 || cell.character == ' ' || cell.character.is_control() {
                     continue;
                 }
 
@@ -233,7 +233,11 @@ impl GpuGlyphRenderer {
                     std::mem::swap(&mut style.foreground, &mut style.background);
                 }
                 let color = color_to_rgba(style.foreground, style.bold);
-                let x = column as f32 * CELL_WIDTH as f32 + glyph.xmin as f32;
+                let cell_pixel_width = CELL_WIDTH * usize::from(cell.width);
+                let glyph_offset = cell_pixel_width.saturating_sub(glyph.width as usize) / 2;
+                let x = column as f32 * CELL_WIDTH as f32
+                    + glyph.xmin as f32
+                    + glyph_offset as f32;
                 let baseline = row as f32 * CELL_HEIGHT as f32 + CELL_HEIGHT as f32 - 3.0;
                 let y = baseline - glyph.height as f32 - glyph.ymin as f32;
                 let x0 = x * 2.0 / width - 1.0;
