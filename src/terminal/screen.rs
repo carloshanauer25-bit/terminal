@@ -302,13 +302,24 @@ impl Screen {
     }
 
     pub fn erase_in_line(&mut self, mode: u16) {
-        let row = &mut self.rows[self.cursor.row];
         let (start, end) = match mode {
             1 => (0, self.cursor.column + 1),
             2 => (0, self.width),
             _ => (self.cursor.column, self.width),
         };
-        row[start..end].fill(Cell::blank());
+        self.erase_cells(self.cursor.row, start, end);
+    }
+
+    fn erase_cells(&mut self, row: usize, start: usize, end: usize) {
+        let mut start = start.min(self.width);
+        let mut end = end.min(self.width);
+        if start < self.width && self.rows[row][start].width == 0 && start > 0 {
+            start -= 1;
+        }
+        if end > 0 && end < self.width && self.rows[row][end - 1].width == 2 {
+            end += 1;
+        }
+        self.rows[row][start..end].fill(Cell::blank());
     }
 
     pub fn erase_in_display(&mut self, mode: u16) {
@@ -608,6 +619,16 @@ mod tests {
 
         assert_eq!(line(&screen, 0), " x  ");
         assert_eq!(screen.row(0).unwrap()[0].width, 1);
+    }
+
+    #[test]
+    fn erase_line_does_not_leave_half_of_a_wide_character() {
+        let mut screen = Screen::new(4, 1, 10);
+        screen.write_text("界");
+        screen.set_cursor_position(1, 0);
+        screen.erase_in_line(0);
+
+        assert_eq!(line(&screen, 0), "    ");
     }
 
     #[test]
