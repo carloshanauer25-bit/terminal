@@ -21,18 +21,18 @@ The terminal engine is exposed from the library crate. The standalone `terminal`
 
 The `terminal-desktop` binary uses egui/eframe as an experimental native host. It has a compact text-first workspace header, box-drawing separators, a keyboard-driven application launcher (Ctrl+Space), workspace switching, an internal window model, and a PTY-backed terminal view. The host framework is provisional; it must not dictate a conventional desktop UX or prevent a terminal-native application model.
 
-The desktop has PTY-backed launch paths for Terminal and Files (Yazi). Its Linux application registry discovers visible `.desktop` entries from XDG user/system data directories and Flatpak export directories, filters hidden/non-application entries, parses command arguments and common field codes, and launches programs directly without a shell. The launcher rescans when opened and offers a manual refresh. Discovered GUI applications are supervised as external child processes; their native windows remain managed by the system compositor. Steam is also available as a built-in external-app proof of concept. Browser and Settings are not yet implemented and should not be presented as working integrations. The old dashboard/page implementation is not the product specification and should be removed or replaced as the terminal-native app runtime develops.
+The desktop has PTY-backed launch paths for Terminal and Files (Yazi). Its application registry discovers visible `.desktop` entries from XDG user/system data directories and Flatpak export directories, parses command arguments and common field codes, and launches programs directly without a shell. Registry metadata includes stable desktop-entry IDs, categories, keywords, icon names, persistent favorites, and per-app process status. Favorites are stored under the user's XDG config directory. The launcher rescans when opened and offers a manual refresh; the Applications page supports category filtering and favorite management. The registry supervises launched child processes and records exit/failure state. Discovered GUI applications' native windows remain managed by the system compositor. Steam is also available as a built-in external-app proof of concept. Browser and Settings are not yet implemented and should not be presented as working integrations. The old dashboard/page implementation is not the product specification and should be removed or replaced as the terminal-native app runtime develops.
 
 ## Application model
 
 Applications should be described independently of the window manager. A registry/manifest should provide, at minimum:
 
 - Stable application ID and display name.
-- Category and discoverability metadata.
+- Category, keywords, icon metadata, and discoverability/favorite metadata.
 - Launch kind: embedded TUI, first-party native TUI, or external GUI.
 - Executable/arguments or an internal module factory, as appropriate.
 - PTY and terminal requirements for TUI applications.
-- Lifecycle state, working directory, environment, and exit status.
+- Lifecycle state, process identity, working directory, environment, and exit status.
 - Capabilities and permissions required by the application.
 
 The window/workspace manager should handle placement, focus, stacking, and lifecycle without knowing application-specific behavior.
@@ -52,7 +52,7 @@ Agents should be exposed as a first-class terminal-native application. The initi
 ## Integration sequence
 
 1. **Stabilize the terminal host.** Keep the standalone terminal and desktop terminal view sharing one engine; improve input, selection, clipboard, mouse reporting, and resize behavior.
-2. **Establish the application runtime.** Introduce a small app descriptor/registry and lifecycle abstraction before adding many app-specific branches to the window manager.
+2. **Establish the application runtime.** The first registry now provides stable discovered-app descriptors, categories, keywords, persistent favorites, process supervision, and exit/failure status. Next, unify built-in TUI modules and external GUI launch specifications behind the same launch interface before adding more app-specific branches to the window manager.
 3. **Deliver real TUI applications.** Integrate Yazi through a managed PTY, then build Settings and environment controls as native TUIs. Remove placeholder app screens that imply integrations are complete.
 4. **Make the experience discoverable.** Build a searchable launcher, onboarding/help, command palette, keyboard shortcut reference, and customization UI with sensible defaults.
 5. **Add agent integration.** Start with a permission-aware agent TUI and a narrow tool API; add more capabilities only with clear approvals and logs.
@@ -76,4 +76,4 @@ The terminal renderer currently uses a different wgpu generation from eframe's r
 
 ## Compatibility and limitations
 
-The terminal is an early compatibility layer. Combining-mark/grapheme shaping, text selection, clipboard integration, mouse modifiers, and broad VT compatibility remain incomplete. Rio-VT is included as an evaluation/migration path; it is not yet the active production parser/screen engine. Yazi can now be launched in a managed PTY from the Files entry, and Steam can be started as an external GUI process. Neither capability has been validated on the user's real Linux machine yet. Native Settings TUI, agent integration, GUI window embedding, and robust external-app lifecycle and AppImage integration remain unimplemented.
+The terminal is an early compatibility layer. Combining-mark/grapheme shaping, text selection, clipboard integration, mouse modifiers, and broad VT compatibility remain incomplete. Rio-VT is included as an evaluation/migration path; it is not yet the active production parser/screen engine. Yazi can now be launched in a managed PTY from the Files entry, and Steam can be started as an external GUI process. Neither capability has been validated on the user's real Linux machine yet. Native Settings TUI, agent integration, GUI window embedding, and desktop-entry discovery, favorites, categories, and basic child-process supervision are implemented. Launch-wrapper tracking, AppImage discovery, terminal-entry routing, and native window lifecycle integration remain unimplemented.
