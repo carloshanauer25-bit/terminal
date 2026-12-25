@@ -337,6 +337,16 @@ mod tests {
     }
 
     #[test]
+    fn parses_dec_focus_reporting_mode() {
+        let mut screen = Screen::new(8, 2, 10);
+        let mut parser = Parser::new();
+        parser.advance(&mut screen, b"\x1b[?1004h");
+        assert!(screen.focus_reporting());
+        parser.advance(&mut screen, b"\x1b[?1004l");
+        assert!(!screen.focus_reporting());
+    }
+
+    #[test]
     fn parses_sgr_colors_and_text() {
         let mut screen = Screen::new(12, 2, 10);
         let mut parser = Parser::new();
