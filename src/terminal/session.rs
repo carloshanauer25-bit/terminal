@@ -131,7 +131,7 @@ mod tests {
             while let Some(chunk) = session.try_read().expect("read PTY output") {
                 output.extend_from_slice(&chunk);
             }
-            if String::from_utf8_lossy(&output).contains("got:hello") {
+            if String::from_utf8_lossy(&output).contains("pty-ready") {
                 break;
             }
             thread::sleep(Duration::from_millis(10));
@@ -158,10 +158,7 @@ mod tests {
             while let Some(chunk) = session.try_read().expect("read PTY output") {
                 output.extend_from_slice(&chunk);
             }
-            if session.try_wait().expect("poll child").is_some() {
-                while let Some(chunk) = session.try_read().expect("drain PTY output") {
-                    output.extend_from_slice(&chunk);
-                }
+            if String::from_utf8_lossy(&output).contains("got:hello") {
                 break;
             }
             thread::sleep(Duration::from_millis(10));
