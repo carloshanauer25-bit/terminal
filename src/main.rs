@@ -1,3 +1,4 @@
+use std::collections::HashSet;
 use std::error::Error;
 use std::fs;
 use std::path::Path;
@@ -6,11 +7,11 @@ use std::time::{Duration, Instant};
 
 use fontdue::{Font, FontSettings};
 use pixels::{Pixels, SurfaceTexture};
-use terminal::Terminal;
+use terminal::{MouseTracking, Terminal};
 mod renderer;
 use renderer::GpuGlyphRenderer;
-use winit::dpi::PhysicalSize;
-use winit::event::{ElementState, Event, WindowEvent};
+use winit::dpi::{PhysicalPosition, PhysicalSize};
+use winit::event::{ElementState, Event, MouseButton, MouseScrollDelta, WindowEvent};
 use winit::event_loop::{ControlFlow, EventLoop};
 use winit::keyboard::{KeyCode, ModifiersState, PhysicalKey};
 use winit::window::{Window, WindowAttributes};
@@ -42,6 +43,8 @@ fn main() -> Result<(), Box<dyn Error>> {
     let mut pixel_width = size.width as usize;
     let mut pixel_height = size.height as usize;
     let mut modifiers = ModifiersState::empty();
+    let mut mouse_position = PhysicalPosition::new(0.0, 0.0);
+    let mut pressed_mouse_buttons = HashSet::new();
     let mut glyph_renderer =
         GpuGlyphRenderer::new(pixels.device(), pixels.surface_texture_format());
     let shell = bundled_shell();
@@ -80,6 +83,65 @@ fn main() -> Result<(), Box<dyn Error>> {
             }
             WindowEvent::ModifiersChanged(state) => {
                 modifiers = state.state();
+            }
+            WindowEvent::CursorMoved { position, .. } => {
+                mouse_position = position;
+                let tracking = terminal.screen().mouse_tracking();
+                let send_motion = match tracking {
+                    MouseTracking::AnyMotion => true,
+                    MouseTracking::ButtonMotion => !pressed_mouse_buttons.is_empty(),
+                    MouseTracking::Disabled | MouseTracking::Press => false,
+                };
+                if send_motion {
+                    let button = pressed_mouse_button_code(&pressed_mouse_buttons).unwrap_or(3) + 32;
+                    let (column, row) = mouse_cell(mouse_position, terminal.screen());
+                    let report = mouse_report(
+                        terminal.screen().sgr_mouse(),
+                        button,
+                        column,
+                        row,
+                        false,
+                    );
+                    let _ = terminal.write_input(&report);
+                }
+            }
+            WindowEvent::MouseInput { state, button, .. } => {
+                if state == ElementState::Pressed {
+                    pressed_mouse_buttons.insert(button);
+                } else {
+                    pressed_mouse_buttons.remove(&button);
+                }
+                if terminal.screen().mouse_tracking() != MouseTracking::Disabled {
+                    let (column, row) = mouse_cell(mouse_position, terminal.screen());
+                    let report = mouse_report(
+                        terminal.screen().sgr_mouse(),
+                        mouse_button_code(&button),
+                        column,
+                        row,
+                        state == ElementState::Released,
+                    );
+                    let _ = terminal.write_input(&report);
+                }
+            }
+            WindowEvent::MouseWheel { delta, .. } => {
+                if terminal.screen().mouse_tracking() != MouseTracking::Disabled {
+                    let amount = match delta {
+                        MouseScrollDelta::LineDelta(_, y) => y as f64,
+                        MouseScrollDelta::PixelDelta(position) => position.y,
+                    };
+                    if amount != 0.0 {
+                        let button = if amount > 0.0 { 64 } else { 65 };
+                        let (column, row) = mouse_cell(mouse_position, terminal.screen());
+                        let report = mouse_report(
+                            terminal.screen().sgr_mouse(),
+                            button,
+                            column,
+                            row,
+                            false,
+                        );
+                        let _ = terminal.write_input(&report);
+                    }
+                }
             }
             WindowEvent::KeyboardInput { event, .. } if event.state == ElementState::Pressed => {
                 let control = modifiers.control_key();
@@ -126,6 +188,66 @@ fn main() -> Result<(), Box<dyn Error>> {
         _ => {}
     })?;
     Ok(())
+}
+
+fn mouse_cell(position: PhysicalPosition<f64>, screen: &terminal::Screen) -> (usize, usize) {
+    let column = (position.x.max(0.0) / CELL_WIDTH as f64).floor() as usize;
+    let row = (position.y.max(0.0) / CELL_HEIGHT as f64).floor() as usize;
+    (
+        column.min(screen.width().saturating_sub(1)),
+        row.min(screen.height().saturating_sub(1)),
+    )
+}
+
+fn mouse_button_code(button: &MouseButton) -> u8 {
+    match button {
+        MouseButton::Left => 0,
+        MouseButton::Middle => 1,
+        MouseButton::Right => 2,
+        MouseButton::Back => 8,
+        MouseButton::Forward => 9,
+        MouseButton::Other(number) => (*number).min(31) as u8,
+    }
+}
+
+fn pressed_mouse_button_code(buttons: &HashSet<MouseButton>) -> Option<u8> {
+    [
+        MouseButton::Left,
+        MouseButton::Middle,
+        MouseButton::Right,
+        MouseButton::Back,
+        MouseButton::Forward,
+    ]
+    .iter()
+    .find(|button| buttons.contains(button))
+    .map(mouse_button_code)
+}
+
+fn mouse_report(
+    sgr: bool,
+    button: u8,
+    column: usize,
+    row: usize,
+    release: bool,
+) -> Vec<u8> {
+    let x = column + 1;
+    let y = row + 1;
+    if sgr {
+        format!(
+            "\\x1b[<{button};{x};{y}{}",
+            if release { 'm' } else { 'M' }
+        )
+        .into_bytes()
+    } else {
+        vec![
+            0x1b,
+            b'[',
+            b'M',
+            button.saturating_add(32),
+            (x.min(223) as u8).saturating_add(32),
+            (y.min(223) as u8).saturating_add(32),
+        ]
+    }
 }
 
 fn bundled_shell() -> Option<std::path::PathBuf> {
