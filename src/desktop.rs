@@ -971,6 +971,8 @@ impl eframe::App for TerminalDesktop {
         });
         self.external_processes
             .retain(|_, child| child.try_wait().ok().flatten().is_none());
+        self.discovered_processes
+            .retain_mut(|child| child.try_wait().ok().flatten().is_none());
         self.windows(&ctx);
         self.launcher(&ctx);
     }
