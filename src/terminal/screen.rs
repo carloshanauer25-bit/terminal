@@ -304,6 +304,14 @@ impl Screen {
         self.reset_style();
     }
 
+    /// Reset both screen buffers and terminal-local display state.
+    pub fn reset(&mut self) {
+        self.leave_alternate_screen();
+        self.clear();
+        self.scrollback.clear();
+        self.cursor_visible = true;
+    }
+
     /// Resize while preserving the top-left portion of existing content.
     pub fn resize(&mut self, width: usize, height: usize) {
         assert!(width > 0, "screen width must be non-zero");
@@ -409,6 +417,20 @@ mod tests {
         assert_eq!(screen.height(), 3);
         assert_eq!(line(&screen, 0), "prim");
         assert_eq!(line(&screen, 1), "    ");
+    }
+
+    #[test]
+    fn reset_exits_alternate_screen_and_clears_primary_scrollback() {
+        let mut screen = Screen::new(4, 2, 10);
+        screen.write_text("one\r\ntwo\r\ntri");
+        screen.enter_alternate_screen();
+        screen.write_text("alt");
+        screen.reset();
+
+        assert!(!screen.is_alternate_screen());
+        assert_eq!(screen.scrollback_len(), 0);
+        assert_eq!(line(&screen, 0), "    ");
+        assert!(screen.cursor_visible());
     }
 
     #[test]
