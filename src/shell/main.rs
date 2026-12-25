@@ -391,8 +391,7 @@ where
                 continue;
             }
             if active_quote == '"' && character == '$' {
-                if let Some((value, next_index)) =
-                    expand_variable(&characters, index, &mut lookup)
+                if let Some((value, next_index)) = expand_variable(&characters, index, &mut lookup)
                 {
                     current.push_str(&value);
                     started = true;
