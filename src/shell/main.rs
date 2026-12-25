@@ -225,7 +225,7 @@ fn execute(
             };
 
             let prompt = format!(
-                "{} command '{}' was not found. Did you mean '{}' ? [Y/n] ",
+                "{} command '{}' was not found. Did you mean '{}'? [Y/n] ",
                 "oursh:".red().bold(),
                 missing.yellow(),
                 suggestion.green().bold()
