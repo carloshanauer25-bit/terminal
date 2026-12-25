@@ -9,7 +9,7 @@ use terminal::{Color, Screen, Terminal};
 use winit::dpi::PhysicalSize;
 use winit::event::{ElementState, Event, WindowEvent};
 use winit::event_loop::{ControlFlow, EventLoop};
-use winit::keyboard::{KeyCode, PhysicalKey};
+use winit::keyboard::{KeyCode, ModifiersState, PhysicalKey};
 use winit::window::{Window, WindowAttributes};
 
 const CELL_WIDTH: usize = 10;
@@ -32,6 +32,8 @@ fn main() -> Result<(), Box<dyn Error>> {
     let size = window.inner_size();
     let surface = SurfaceTexture::new(size.width, size.height, window.clone());
     let mut pixels = Pixels::new(size.width, size.height, surface)?;
+    let mut pixel_width = size.width as usize;
+    let mut modifiers = ModifiersState::empty();
     let mut terminal = Terminal::spawn_default(
         (size.width as usize / CELL_WIDTH).max(1),
         (size.height as usize / CELL_HEIGHT).max(1),
@@ -46,6 +48,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                     WindowEvent::CloseRequested => target.exit(),
                     WindowEvent::Resized(size) => {
                         if size.width > 0 && size.height > 0 {
+                            pixel_width = size.width as usize;
                             if pixels.resize_surface(size.width, size.height).is_ok()
                                 && pixels.resize_buffer(size.width, size.height).is_ok()
                             {
@@ -55,13 +58,13 @@ fn main() -> Result<(), Box<dyn Error>> {
                             }
                         }
                     }
+                    WindowEvent::ModifiersChanged(state) => {
+                        modifiers = state.state();
+                    }
                     WindowEvent::KeyboardInput { event, .. }
                         if event.state == ElementState::Pressed =>
                     {
-                        let control = event
-                            .modifiers()
-                            .state()
-                            .control_key();
+                        let control = modifiers.control_key();
                         if !control {
                             if let Some(text) = event.text.as_ref() {
                                 if !text.is_empty() {
@@ -75,7 +78,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                     }
                     WindowEvent::RedrawRequested => {
                         let _ = terminal.process_output();
-                        render(pixels.frame_mut(), terminal.screen(), &font);
+                        render(pixels.frame_mut(), pixel_width, terminal.screen(), &font);
                         if pixels.render().is_err() {
                             target.exit();
                         }
@@ -133,12 +136,12 @@ fn font_candidates() -> Vec<&'static str> {
     Vec::new()
 }
 
-fn render(frame: &mut [u8], screen: &Screen, font: &Font) {
+fn render(frame: &mut [u8], width: usize, screen: &Screen, font: &Font) {
     for pixel in frame.chunks_exact_mut(4) {
         pixel.copy_from_slice(&[16, 19, 27, 255]);
     }
 
-    let width = (frame.len() / 4 / screen.height().max(1)).max(1);
+    let width = width.max(1);
     for row in 0..screen.height() {
         let Some(cells) = screen.row(row) else { continue };
         for (column, cell) in cells.iter().enumerate() {
