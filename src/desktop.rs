@@ -1,5 +1,4 @@
 use std::collections::HashMap;
-use std::process::{Child, Command};
 
 use eframe::egui::{self, Align, Align2, Color32, Id, Layout, RichText, Vec2};
 
@@ -193,8 +192,6 @@ pub struct TerminalDesktop {
     workspace_count: usize,
     terminal_sessions: HashMap<u64, TerminalPane>,
     terminal_errors: HashMap<u64, String>,
-    external_processes: HashMap<u64, Child>,
-    external_errors: HashMap<u64, String>,
     app_registry: AppRegistry,
     category_filter: Option<AppCategory>,
     discovery_errors: Vec<String>,
@@ -222,8 +219,6 @@ impl TerminalDesktop {
             workspace_count: 4,
             terminal_sessions: HashMap::new(),
             terminal_errors: HashMap::new(),
-            external_processes: HashMap::new(),
-            external_errors: HashMap::new(),
             app_registry: AppRegistry::new(),
             category_filter: None,
             discovery_errors: Vec::new(),
@@ -247,6 +242,19 @@ impl TerminalDesktop {
     }
 
     fn open_app(&mut self, app: DesktopApp) {
+        // External GUI applications belong to the system compositor, not to a
+        // fake internal egui window. They still share the registry supervisor.
+        if app == DesktopApp::Steam {
+            if let Err(error) = self
+                .app_registry
+                .launch_command("builtin:steam", "steam", &[])
+            {
+                self.discovery_errors.push(format!("Steam: {error}"));
+            }
+            self.launcher_open = false;
+            return;
+        }
+
         let id = self
             .window_manager
             .open_on_workspace(app, self.active_workspace);
@@ -254,18 +262,7 @@ impl TerminalDesktop {
         let session = match app {
             DesktopApp::Terminal => Some(TerminalPane::new()),
             DesktopApp::Files => Some(TerminalPane::new_command("yazi", &[])),
-            DesktopApp::Steam => {
-                match Command::new("steam").spawn() {
-                    Ok(child) => {
-                        self.external_processes.insert(id, child);
-                    }
-                    Err(error) => {
-                        self.external_errors.insert(id, error.to_string());
-                    }
-                }
-                None
-            }
-            DesktopApp::Browser | DesktopApp::Settings => None,
+            DesktopApp::Browser | DesktopApp::Settings | DesktopApp::Steam => None,
         };
         if let Some(session) = session {
             match session {
@@ -829,8 +826,6 @@ impl TerminalDesktop {
         let launcher_open = self.launcher_open;
         let terminal_sessions = &mut self.terminal_sessions;
         let terminal_errors = &self.terminal_errors;
-        let external_processes = &self.external_processes;
-        let external_errors = &self.external_errors;
 
         for window in self.window_manager.windows_mut() {
             if window.minimized || window.workspace != self.active_workspace {
@@ -883,15 +878,7 @@ impl TerminalDesktop {
                             ).size(12.0).color(MUTED));
                         }
                         DesktopApp::Steam => {
-                            if let Some(error) = external_errors.get(&window.id) {
-                                ui.colored_label(Color32::LIGHT_RED, format!("Could not launch Steam: {error}"));
-                                ui.label(RichText::new("Install Steam and make sure the steam command is available on PATH.").color(MUTED));
-                            } else if external_processes.contains_key(&window.id) {
-                                ui.label(RichText::new("Steam was launched as an external graphical application.").color(TEXT));
-                                ui.label(RichText::new("Its window is managed by your system compositor; it is not embedded in this terminal surface yet.").color(MUTED));
-                            } else {
-                                ui.label(RichText::new("Steam process has exited.").color(MUTED));
-                            }
+                            ui.label(RichText::new("External GUI applications are managed by the system compositor.").color(MUTED));
                         }
                         DesktopApp::Settings => {
                             ui.label(RichText::new("Desktop settings").strong().color(TEXT));
@@ -926,9 +913,6 @@ impl TerminalDesktop {
             self.window_manager.close(id);
             self.terminal_sessions.remove(&id);
             self.terminal_errors.remove(&id);
-            self.external_errors.remove(&id);
-            // Closing this launcher entry does not terminate an external application.
-            self.external_processes.remove(&id);
         }
     }
 
@@ -1157,8 +1141,6 @@ impl eframe::App for TerminalDesktop {
                     .color(BORDER),
             );
         });
-        self.external_processes
-            .retain(|_, child| child.try_wait().ok().flatten().is_none());
         self.app_registry.poll_processes();
         self.windows(&ctx);
         self.launcher(&ctx);
