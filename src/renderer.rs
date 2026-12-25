@@ -302,7 +302,7 @@ impl GpuGlyphRenderer {
                     continue;
                 }
 
-                let Some(glyph) = self.glyph_for(device, queue, font, cell.character) else {
+                let Some(glyph) = self.glyph_for(queue, font, cell.character) else {
                     continue;
                 };
                 if glyph.width == 0 || glyph.height == 0 {
@@ -383,9 +383,9 @@ impl GpuGlyphRenderer {
                 resolve_target: None,
                 ops: wgpu::Operations {
                     load: wgpu::LoadOp::Clear(wgpu::Color {
-                        r: srgb_channel(16.0 / 255.0, self.srgb_output),
-                        g: srgb_channel(19.0 / 255.0, self.srgb_output),
-                        b: srgb_channel(27.0 / 255.0, self.srgb_output),
+                        r: f64::from(srgb_channel(16.0 / 255.0, self.srgb_output)),
+                        g: f64::from(srgb_channel(19.0 / 255.0, self.srgb_output)),
+                        b: f64::from(srgb_channel(27.0 / 255.0, self.srgb_output)),
                         a: 1.0,
                     }),
                     store: wgpu::StoreOp::Store,
@@ -403,7 +403,6 @@ impl GpuGlyphRenderer {
 
     fn glyph_for(
         &mut self,
-        device: &wgpu::Device,
         queue: &wgpu::Queue,
         font: &Font,
         character: char,
