@@ -1,16 +1,109 @@
 use std::env;
+use std::collections::BTreeSet;
 use std::error::Error;
 use std::fmt::Display;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 use owo_colors::OwoColorize;
-use rustyline::Editor;
+use rustyline::completion::{Completer, FilenameCompleter, Pair, extract_word};
+use rustyline::highlight::Highlighter;
+use rustyline::hint::{Hinter, HistoryHinter};
+use rustyline::validate::Validator;
+use rustyline::{Context, Editor, Helper};
 use rustyline::error::ReadlineError;
 use rustyline::history::DefaultHistory;
 
+#[derive(Default)]
+struct ShellHelper {
+    filename_completer: FilenameCompleter,
+    history_hinter: HistoryHinter,
+    commands: Vec<String>,
+}
+
+impl Default for ShellHelper {
+    fn default() -> Self {
+        Self {
+            filename_completer: FilenameCompleter::new(),
+            history_hinter: HistoryHinter {},
+            commands: available_commands(),
+        }
+    }
+}
+
+impl Completer for ShellHelper {
+    type Candidate = Pair;
+
+    fn complete(
+        &self,
+        line: &str,
+        pos: usize,
+        context: &Context<'_>,
+    ) -> Result<(usize, Vec<Pair>), ReadlineError> {
+        let (start, word) = extract_word(line, pos, None, char::is_whitespace);
+        if line[..start].trim().is_empty() {
+            let candidates = self
+                .commands
+                .iter()
+                .filter(|command| command.starts_with(word))
+                .map(|command| Pair {
+                    display: command.clone(),
+                    replacement: command.clone(),
+                })
+                .collect::<Vec<_>>();
+            if !candidates.is_empty() {
+                return Ok((start, candidates));
+            }
+        }
+        self.filename_completer.complete(line, pos, context)
+    }
+}
+
+impl Hinter for ShellHelper {
+    type Hint = String;
+
+    fn hint(&self, line: &str, pos: usize, context: &Context<'_>) -> Option<Self::Hint> {
+        self.history_hinter.hint(line, pos, context)
+    }
+}
+
+impl Highlighter for ShellHelper {}
+impl Validator for ShellHelper {}
+impl Helper for ShellHelper {}
+
+fn available_commands() -> Vec<String> {
+    let mut commands = BTreeSet::from([
+        "cd".to_owned(),
+        "pwd".to_owned(),
+        "clear".to_owned(),
+        "export".to_owned(),
+        "help".to_owned(),
+        "exit".to_owned(),
+        "quit".to_owned(),
+    ]);
+
+    if let Some(path) = env::var_os("PATH") {
+        for directory in env::split_paths(&path) {
+            let Ok(entries) = std::fs::read_dir(directory) else {
+                continue;
+            };
+            for entry in entries.flatten() {
+                let path = entry.path();
+                if path.is_file() {
+                    if let Some(name) = path.file_name().and_then(|name| name.to_str()) {
+                        commands.insert(name.to_owned());
+                    }
+                }
+            }
+        }
+    }
+
+    commands.into_iter().collect()
+}
+
 fn main() -> Result<(), Box<dyn Error>> {
-    let mut editor = Editor::<(), DefaultHistory>::new()?;
+    let mut editor = Editor::<ShellHelper, DefaultHistory>::new()?;
+    editor.set_helper(Some(ShellHelper::default()));
     let history_path = history_path();
     if let Some(path) = &history_path {
         let _ = editor.load_history(path);
