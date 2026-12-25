@@ -2,8 +2,8 @@ use std::io;
 use std::path::PathBuf;
 use std::time::Duration;
 
-use eframe::egui::{self, Color32, FontId, LayoutJob, TextFormat, Vec2};
 use crate::terminal::{Color, Terminal};
+use eframe::egui::{self, Color32, FontId, LayoutJob, TextFormat, Vec2};
 
 const DEFAULT_FOREGROUND: Color32 = Color32::from_rgb(220, 226, 236);
 const DEFAULT_BACKGROUND: Color32 = Color32::from_rgb(10, 13, 19);
@@ -22,7 +22,13 @@ impl TerminalPane {
         let columns = 72;
         let rows = 16;
         let terminal = if let Some(shell) = bundled_oursh() {
-            Terminal::spawn(shell.to_string_lossy().as_ref(), std::iter::empty::<&str>(), columns, rows, 10_000)?
+            Terminal::spawn(
+                shell.to_string_lossy().as_ref(),
+                std::iter::empty::<&str>(),
+                columns,
+                rows,
+                10_000,
+            )?
         } else {
             Terminal::spawn_default(columns, rows, 10_000)?
         };
@@ -37,8 +43,12 @@ impl TerminalPane {
 
     pub fn ui(&mut self, ui: &mut egui::Ui, active: bool) {
         let available = ui.available_size();
-        let columns = ((available.x.max(80.0) - 24.0) / CELL_WIDTH).floor().max(20.0) as usize;
-        let rows = ((available.y.max(80.0) - 24.0) / CELL_HEIGHT).floor().max(4.0) as usize;
+        let columns = ((available.x.max(80.0) - 24.0) / CELL_WIDTH)
+            .floor()
+            .max(20.0) as usize;
+        let rows = ((available.y.max(80.0) - 24.0) / CELL_HEIGHT)
+            .floor()
+            .max(4.0) as usize;
 
         if columns != self.columns || rows != self.rows {
             if let Err(error) = self.terminal.resize(columns, rows) {
@@ -195,10 +205,22 @@ fn color_to_egui(color: Color, foreground: bool) -> Color32 {
 
 fn indexed_color(index: u8) -> Color32 {
     const ANSI: [[u8; 3]; 16] = [
-        [0, 0, 0], [205, 49, 49], [13, 188, 121], [229, 229, 16],
-        [36, 114, 200], [188, 63, 188], [17, 168, 205], [229, 229, 229],
-        [102, 102, 102], [241, 76, 76], [35, 209, 139], [245, 245, 67],
-        [59, 142, 234], [214, 112, 214], [41, 184, 219], [255, 255, 255],
+        [0, 0, 0],
+        [205, 49, 49],
+        [13, 188, 121],
+        [229, 229, 16],
+        [36, 114, 200],
+        [188, 63, 188],
+        [17, 168, 205],
+        [229, 229, 229],
+        [102, 102, 102],
+        [241, 76, 76],
+        [35, 209, 139],
+        [245, 245, 67],
+        [59, 142, 234],
+        [214, 112, 214],
+        [41, 184, 219],
+        [255, 255, 255],
     ];
     if index < 16 {
         let [r, g, b] = ANSI[index as usize];
@@ -207,7 +229,11 @@ fn indexed_color(index: u8) -> Color32 {
     if index < 232 {
         let value = index - 16;
         let component = |v: u8| if v == 0 { 0 } else { 55 + v * 40 };
-        let [r, g, b] = [component(value / 36), component((value / 6) % 6), component(value % 6)];
+        let [r, g, b] = [
+            component(value / 36),
+            component((value / 6) % 6),
+            component(value % 6),
+        ];
         return Color32::from_rgb(r, g, b);
     }
     let gray = 8 + (index.saturating_sub(232)).min(23) * 10;
