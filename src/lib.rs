@@ -1,9 +1,5 @@
-//! Core data structures for the terminal emulator.
-//!
-//! The first milestone is deliberately renderer-independent: build and test
-//! the screen model before connecting it to a PTY, escape-sequence parser,
-//! and window/rendering backend.
+//! Core components for the terminal emulator.
 
 pub mod terminal;
 
-pub use terminal::{Cell, Color, Cursor, Screen, Style};
+pub use terminal::{Cell, Color, Cursor, Parser, Screen, Style};
