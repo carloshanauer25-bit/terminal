@@ -93,15 +93,11 @@ fn main() -> Result<(), Box<dyn Error>> {
                     MouseTracking::Disabled | MouseTracking::Press => false,
                 };
                 if send_motion {
-                    let button = pressed_mouse_button_code(&pressed_mouse_buttons).unwrap_or(3) + 32;
+                    let button =
+                        pressed_mouse_button_code(&pressed_mouse_buttons).unwrap_or(3) + 32;
                     let (column, row) = mouse_cell(mouse_position, terminal.screen());
-                    let report = mouse_report(
-                        terminal.screen().sgr_mouse(),
-                        button,
-                        column,
-                        row,
-                        false,
-                    );
+                    let report =
+                        mouse_report(terminal.screen().sgr_mouse(), button, column, row, false);
                     let _ = terminal.write_input(&report);
                 }
             }
@@ -337,7 +333,13 @@ mod mouse_tests {
     #[test]
     fn mouse_position_is_clamped_to_the_visible_grid() {
         let screen = terminal::Screen::new(8, 4, 10);
-        assert_eq!(mouse_cell(PhysicalPosition::new(25.0, 45.0), &screen), (2, 2));
-        assert_eq!(mouse_cell(PhysicalPosition::new(999.0, 999.0), &screen), (7, 3));
+        assert_eq!(
+            mouse_cell(PhysicalPosition::new(25.0, 45.0), &screen),
+            (2, 2)
+        );
+        assert_eq!(
+            mouse_cell(PhysicalPosition::new(999.0, 999.0), &screen),
+            (7, 3)
+        );
     }
 }
