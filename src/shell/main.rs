@@ -3,6 +3,7 @@ use std::env;
 use std::error::Error;
 use std::fmt::Display;
 use std::fs::{File, OpenOptions};
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
@@ -280,7 +281,10 @@ fn execute_builtin(
             }
         }
         "pwd" => println!("{}", env::current_dir()?.display()),
-        "clear" => print!("\x1b[2J\x1b[H"),
+        "clear" => {
+            print!("\x1b[2J\x1b[H");
+            let _ = std::io::stdout().flush();
+        },
         "help" => print_help(),
         "export" => {
             if let Some((name, value)) = arguments.get(1).and_then(|arg| arg.split_once('=')) {
