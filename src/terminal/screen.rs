@@ -72,6 +72,8 @@ pub struct Screen {
     cursor: Cursor,
     current_style: Style,
     wrap_pending: bool,
+    scroll_top: usize,
+    scroll_bottom: usize,
     primary: Option<ScreenBuffer>,
     cursor_visible: bool,
 }
