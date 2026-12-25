@@ -107,7 +107,10 @@ fn font_candidates() -> Vec<&'static str> {
 
 #[cfg(target_os = "windows")]
 fn font_candidates() -> Vec<&'static str> {
-    vec!["C:\\Windows\\Fonts\\consola.ttf", "C:\\Windows\\Fonts\\cour.ttf"]
+    vec![
+        "C:\\Windows\\Fonts\\consola.ttf",
+        "C:\\Windows\\Fonts\\cour.ttf",
+    ]
 }
 
 #[cfg(not(any(target_os = "linux", target_os = "macos", target_os = "windows")))]
@@ -134,7 +137,16 @@ fn render(buffer: &mut [u32], width: usize, height: usize, screen: &Screen, font
             let x = column * CELL_WIDTH;
             let y = row * CELL_HEIGHT;
 
-            fill_rect(buffer, width, height, x, y, CELL_WIDTH, CELL_HEIGHT, background);
+            fill_rect(
+                buffer,
+                width,
+                height,
+                x,
+                y,
+                CELL_WIDTH,
+                CELL_HEIGHT,
+                background,
+            );
 
             if cell.character != ' ' && !cell.character.is_control() {
                 let (metrics, bitmap) = font.rasterize(cell.character, FONT_SIZE);
@@ -236,9 +248,7 @@ fn rgb(color: Color, foreground: bool, bold: bool) -> u32 {
     match color {
         Color::Default if foreground => 0xD8DEE9,
         Color::Default => 0x10131B,
-        Color::Rgb { r, g, b } => {
-            (u32::from(r) << 16) | (u32::from(g) << 8) | u32::from(b)
-        }
+        Color::Rgb { r, g, b } => (u32::from(r) << 16) | (u32::from(g) << 8) | u32::from(b),
         Color::Indexed(index) => {
             const ANSI: [u32; 16] = [
                 0x282C34, 0xE06C75, 0x98C379, 0xE5C07B, 0x61AFEF, 0xC678DD, 0x56B6C2, 0xABB2BF,
