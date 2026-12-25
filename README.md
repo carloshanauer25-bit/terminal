@@ -8,7 +8,7 @@ The goal is a traditional, everyday terminal emulator with its own terminal mode
 
 **Early development — not yet usable as a daily terminal.**
 
-The repository currently contains a renderer-independent screen model, bounded scrollback, basic cell styling, and an incremental VT parser for common cursor, erase, scroll, and SGR sequences. GitHub Actions CI and a Rust Codespaces dev-container configuration are included.
+The repository currently contains a renderer-independent screen model, bounded scrollback, basic cell styling, an incremental VT parser for common cursor, erase, scroll, and SGR sequences, and a PTY session layer for launching and communicating with a shell. GitHub Actions CI and a Rust Codespaces dev-container configuration are included.
 
 See [the architecture and milestone plan](docs/ARCHITECTURE.md).
 
