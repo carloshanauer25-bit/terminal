@@ -22,7 +22,7 @@ The terminal is being developed as a traditional terminal emulator first. It is 
 
 ## Current implementation
 
-The screen model supports basic text placement, cursor movement and visibility, cell styles, resizing, wrapping, erasing, scrolling, bounded scrollback, primary/alternate buffers, consistent resizing while the alternate buffer is active, and configurable scrolling regions.
+The screen model supports basic text placement, cursor movement and visibility, cell styles, single- and double-width Unicode cells, resizing, wrapping, erasing, scrolling, bounded scrollback, primary/alternate buffers, consistent resizing while the alternate buffer is active, and configurable scrolling regions. Combining marks and grapheme shaping remain incomplete.
 
 The PTY/session layer uses `portable-pty` to launch a shell, forward input, stream output through a channel, report child exit, and propagate terminal resizes. A headless Terminal orchestration type now connects the PTY, incremental VT parser, and screen model. Its non-blocking process_output method drains available PTY bytes and applies them to the screen; callers can send input, resize, inspect the screen, and poll child exit.
 
