@@ -1,10 +1,11 @@
 # Architecture
 
-The terminal is being developed as a traditional terminal emulator first. It is not a desktop shell, window manager, browser, or application launcher.
+The terminal is being developed as an embeddable terminal component first. It is not the desktop shell, window manager, browser, or application launcher. The current `src/main.rs` winit window is a standalone development frontend used to test the engine; the final software host will own the window and mount a terminal view only when the user opens one.
 
 ## Planned boundaries
 
-- **Window and input** — native window lifecycle, keyboard, mouse, focus, and resize events.
+- **Host/view boundary** — a reusable terminal view that receives the host's window, GPU device/queue, and input events. The standalone `main.rs` is only a test frontend.
+- **Window and input** — keyboard, mouse, focus, and resize translation independent from terminal semantics.
 - **Renderer** — GPU cell and glyph rendering with a cached texture atlas, shader, and geometry for backgrounds, underlines, and cursor; independent from terminal semantics.
 - **Terminal model** — visible screen, cursor and visibility state, cell attributes, primary/alternate buffers, and scrollback.
 - **VT parser** — incremental parsing of control sequences and dispatch into the terminal model.
@@ -28,4 +29,4 @@ The PTY/session layer uses `portable-pty` to launch a shell, forward input, stre
 
 The VT parser uses the `vte` crate for incremental escape-sequence parsing. It currently handles common cursor movement, line/display erasing, scrolling, save/restore cursor, basic SGR attributes, indexed colors, 24-bit RGB colors, DEC alternate-screen switching, cursor visibility modes, scrolling-region control, common mouse tracking modes, SGR mouse encoding, and DEC focus reporting.
 
-This is an early compatibility layer, not a complete VT implementation. The native window uses winit and a wgpu-backed pixels surface. Glyphs are rasterized once into a bounded GPU texture atlas. Cell backgrounds, glyphs, underlines, and the cursor are drawn by a wgpu shader pipeline; the pixels crate still provides the native presentation surface. The event loop uses paced redraws rather than continuously busy-polling. The bundled oursh shell is launched when its sibling executable is available. Combining-mark/grapheme shaping, text selection, clipboard integration, mouse modifiers, and broad VT compatibility remain incomplete. Mouse-wheel scrollback navigation is implemented for the primary screen.
+This is an early compatibility layer, not a complete VT implementation. The native window uses winit and a wgpu-backed pixels surface. Glyphs are rasterized once into a bounded GPU texture atlas. Cell backgrounds, glyphs, underlines, and the cursor are drawn by a wgpu shader pipeline; the pixels crate still provides the native presentation surface. The event loop uses paced redraws rather than continuously busy-polling. The standalone frontend launches the bundled oursh sibling executable when available. In the final software host, the host will instantiate a terminal view on demand and launch oursh as its PTY child; oursh does not own a GUI window. Combining-mark/grapheme shaping, text selection, clipboard integration, mouse modifiers, and broad VT compatibility remain incomplete. Mouse-wheel scrollback navigation is implemented for the primary screen.
