@@ -1,4 +1,9 @@
+use std::collections::HashMap;
+
 use eframe::egui::{self, Align, Align2, Color32, Id, Layout, RichText, Vec2};
+
+mod terminal_view;
+use terminal_view::TerminalPane;
 
 const BG: Color32 = Color32::from_rgb(14, 17, 24);
 const SIDEBAR: Color32 = Color32::from_rgb(18, 22, 30);
@@ -179,6 +184,8 @@ pub struct TerminalDesktop {
     launcher_query: String,
     active_workspace: usize,
     workspace_count: usize,
+    terminal_sessions: HashMap<u64, TerminalPane>,
+    terminal_errors: HashMap<u64, String>,
 }
 
 impl TerminalDesktop {
@@ -201,6 +208,8 @@ impl TerminalDesktop {
             launcher_query: String::new(),
             active_workspace: 1,
             workspace_count: 4,
+            terminal_sessions: HashMap::new(),
+            terminal_errors: HashMap::new(),
         }
     }
 
@@ -660,6 +669,9 @@ impl TerminalDesktop {
         let mut closed = Vec::new();
         let mut minimized = Vec::new();
         let mut focused = Vec::new();
+        let active_window = self.window_manager.active_window();
+        let terminal_sessions = &mut self.terminal_sessions;
+        let terminal_errors = &self.terminal_errors;
 
         for window in self.window_manager.windows_mut() {
             if window.minimized || window.workspace != self.active_workspace {
@@ -686,22 +698,16 @@ impl TerminalDesktop {
                     ui.separator();
                     match window.app {
                         DesktopApp::Terminal => {
-                            egui::Frame::new()
-                                .fill(Color32::from_rgb(10, 13, 19))
-                                .corner_radius(egui::CornerRadius::same(10))
-                                .inner_margin(egui::Margin::same(16))
-                                .show(ui, |ui| {
-                                    ui.label(RichText::new("carlos@cachyos  ~/Projects/terminal")
-                                        .color(ACCENT).monospace());
-                                    ui.add_space(8.0);
-                                    ui.label(RichText::new("❯  _").color(GREEN).monospace());
-                                    ui.label(RichText::new(
-                                        "The live oursh terminal view is the next integration step.",
-                                    ).size(12.0).color(MUTED).monospace());
-                                });
-                            ui.label(RichText::new(
-                                "UI placeholder — no PTY is attached to this window yet.",
-                            ).size(11.0).color(MUTED));
+                            if let Some(pane) = terminal_sessions.get_mut(&window.id) {
+                                pane.ui(ui, active_window == Some(window.id));
+                            } else if let Some(error) = terminal_errors.get(&window.id) {
+                                ui.colored_label(Color32::LIGHT_RED, format!("Could not start oursh: {error}"));
+                                ui.label(RichText::new(
+                                    "Build all binaries with `cargo build --bins` so oursh is next to terminal-desktop.",
+                                ).size(11.0).color(MUTED));
+                            } else {
+                                ui.label(RichText::new("Starting terminal session…").color(MUTED));
+                            }
                         }
                         DesktopApp::Files => {
                             ui.label(RichText::new("File manager integration is a later milestone.")
@@ -749,6 +755,8 @@ impl TerminalDesktop {
         }
         for id in closed {
             self.window_manager.close(id);
+            self.terminal_sessions.remove(&id);
+            self.terminal_errors.remove(&id);
         }
     }
 
