@@ -430,8 +430,7 @@ impl TerminalDesktop {
             for app in [
                 DesktopApp::Terminal,
                 DesktopApp::Files,
-                DesktopApp::Browser,
-                DesktopApp::Settings,
+                DesktopApp::Steam,
                 DesktopApp::Steam,
             ] {
                 egui::Frame::new()
