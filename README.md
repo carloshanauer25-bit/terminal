@@ -12,7 +12,7 @@ The project includes:
 - A screen model, incremental VT parser, and PTY session layer.
 - A native winit window with a wgpu-backed surface and paced redraw loop.
 - A GPU glyph atlas: glyphs are rasterized once, uploaded to a texture, and drawn with a wgpu shader. Cell backgrounds and decorations are still composed in the CPU pixel buffer.
-- **oursh**, an interactive Rust shell with a two-line prompt, current-directory and Git-branch context, command history, and starter built-ins.
+- **oursh**, an interactive Rust shell with a two-line prompt, current-directory and Git-branch context, persistent history, command/path completion, history suggestions, and starter built-ins.
 
 The terminal launches a sibling `oursh` executable when available. Build both programs with:
 
@@ -27,7 +27,7 @@ To try the shell on its own:
 cargo run --bin oursh
 ```
 
-oursh currently supports `cd`, `pwd`, `clear`, `export`, `help`, and `exit`, plus launching external programs. It is an early shell, not yet a drop-in replacement for Bash or Zsh; pipelines, redirection, expansion, scripting, and job control remain future work.
+oursh currently supports `cd`, `pwd`, `clear`, `export`, `help`, and `exit`, plus launching external programs. Tab completes built-in commands, executables found on `PATH`, and file paths; previous commands can be suggested from history. It is an early shell, not yet a drop-in replacement for Bash or Zsh; pipelines, redirection, expansion, scripting, and job control remain future work.
 
 ## Development
 
