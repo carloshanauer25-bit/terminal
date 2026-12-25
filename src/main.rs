@@ -43,10 +43,8 @@ fn main() -> Result<(), Box<dyn Error>> {
         }
 
         for key in window.get_keys_pressed(KeyRepeat::Yes) {
-            let shift = window.is_key_down(Key::LeftShift)
-                || window.is_key_down(Key::RightShift);
-            let control = window.is_key_down(Key::LeftCtrl)
-                || window.is_key_down(Key::RightCtrl);
+            let shift = window.is_key_down(Key::LeftShift) || window.is_key_down(Key::RightShift);
+            let control = window.is_key_down(Key::LeftCtrl) || window.is_key_down(Key::RightCtrl);
             if let Some(bytes) = key_to_bytes(key, shift, control) {
                 terminal.write_input(&bytes)?;
             }
@@ -112,13 +110,7 @@ fn font_candidates() -> Vec<&'static str> {
     Vec::new()
 }
 
-fn render(
-    buffer: &mut [u32],
-    width: usize,
-    height: usize,
-    screen: &Screen,
-    font: &Font,
-) {
+fn render(buffer: &mut [u32], width: usize, height: usize, screen: &Screen, font: &Font) {
     buffer.fill(0x10131B);
 
     for row in 0..screen.height() {
@@ -137,7 +129,16 @@ fn render(
             let x = column * CELL_WIDTH;
             let y = row * CELL_HEIGHT;
 
-            fill_rect(buffer, width, height, x, y, CELL_WIDTH, CELL_HEIGHT, background);
+            fill_rect(
+                buffer,
+                width,
+                height,
+                x,
+                y,
+                CELL_WIDTH,
+                CELL_HEIGHT,
+                background,
+            );
 
             if cell.character != ' ' && !cell.character.is_control() {
                 let (metrics, bitmap) = font.rasterize(cell.character, FONT_SIZE);
@@ -227,18 +228,20 @@ fn rgb(color: Color, foreground: bool, bold: bool) -> u32 {
     match color {
         Color::Default if foreground => 0xD8DEE9,
         Color::Default => 0x10131B,
-        Color::Rgb { r, g, b } => {
-            (u32::from(r) << 16) | (u32::from(g) << 8) | u32::from(b)
-        }
+        Color::Rgb { r, g, b } => (u32::from(r) << 16) | (u32::from(g) << 8) | u32::from(b),
         Color::Indexed(index) => {
             const ANSI: [u32; 16] = [
-                0x282C34, 0xE06C75, 0x98C379, 0xE5C07B,
-                0x61AFEF, 0xC678DD, 0x56B6C2, 0xABB2BF,
-                0x5C6370, 0xE06C75, 0x98C379, 0xE5C07B,
-                0x61AFEF, 0xC678DD, 0x56B6C2, 0xFFFFFF,
+                0x282C34, 0xE06C75, 0x98C379, 0xE5C07B, 0x61AFEF, 0xC678DD, 0x56B6C2, 0xABB2BF,
+                0x5C6370, 0xE06C75, 0x98C379, 0xE5C07B, 0x61AFEF, 0xC678DD, 0x56B6C2, 0xFFFFFF,
             ];
             match index {
-                0..=15 => ANSI[if bold && index < 8 { index as usize + 8 } else { index as usize }],
+                0..=15 => {
+                    ANSI[if bold && index < 8 {
+                        index as usize + 8
+                    } else {
+                        index as usize
+                    }]
+                }
                 16..=231 => {
                     let value = index - 16;
                     let component = |v: u8| if v == 0 { 0 } else { 55 + u32::from(v) * 40 };
@@ -258,23 +261,96 @@ fn rgb(color: Color, foreground: bool, bold: bool) -> u32 {
 
 fn key_to_bytes(key: Key, shift: bool, control: bool) -> Option<Vec<u8>> {
     let character = match key {
-        Key::A => 'a', Key::B => 'b', Key::C => 'c', Key::D => 'd',
-        Key::E => 'e', Key::F => 'f', Key::G => 'g', Key::H => 'h',
-        Key::I => 'i', Key::J => 'j', Key::K => 'k', Key::L => 'l',
-        Key::M => 'm', Key::N => 'n', Key::O => 'o', Key::P => 'p',
-        Key::Q => 'q', Key::R => 'r', Key::S => 's', Key::T => 't',
-        Key::U => 'u', Key::V => 'v', Key::W => 'w', Key::X => 'x',
-        Key::Y => 'y', Key::Z => 'z',
-        Key::Key0 => if shift { ')' } else { '0' },
-        Key::Key1 => if shift { '!' } else { '1' },
-        Key::Key2 => if shift { '@' } else { '2' },
-        Key::Key3 => if shift { '#' } else { '3' },
-        Key::Key4 => if shift { '$' } else { '4' },
-        Key::Key5 => if shift { '%' } else { '5' },
-        Key::Key6 => if shift { '^' } else { '6' },
-        Key::Key7 => if shift { '&' } else { '7' },
-        Key::Key8 => if shift { '*' } else { '8' },
-        Key::Key9 => if shift { '(' } else { '9' },
+        Key::A => 'a',
+        Key::B => 'b',
+        Key::C => 'c',
+        Key::D => 'd',
+        Key::E => 'e',
+        Key::F => 'f',
+        Key::G => 'g',
+        Key::H => 'h',
+        Key::I => 'i',
+        Key::J => 'j',
+        Key::K => 'k',
+        Key::L => 'l',
+        Key::M => 'm',
+        Key::N => 'n',
+        Key::O => 'o',
+        Key::P => 'p',
+        Key::Q => 'q',
+        Key::R => 'r',
+        Key::S => 's',
+        Key::T => 't',
+        Key::U => 'u',
+        Key::V => 'v',
+        Key::W => 'w',
+        Key::X => 'x',
+        Key::Y => 'y',
+        Key::Z => 'z',
+        Key::Key0 => {
+            if shift { ')' } else { '0' }
+        }
+        Key::Key1 => {
+            if shift { '!' } else { '1' }
+        }
+        Key::Key2 => {
+            if shift { '@' } else { '2' }
+        }
+        Key::Key3 => {
+            if shift { '#' } else { '3' }
+        }
+        Key::Key4 => {
+            if shift { '
+        Key::Space => ' ',
+        _ => {
+            return match key {
+                Key::Enter => Some(b"\r".to_vec()),
+                Key::Backspace => Some(vec![0x7f]),
+                Key::Tab => Some(b"\t".to_vec()),
+                Key::Escape => Some(vec![0x1b]),
+                Key::Up => Some(b"\x1b[A".to_vec()),
+                Key::Down => Some(b"\x1b[B".to_vec()),
+                Key::Right => Some(b"\x1b[C".to_vec()),
+                Key::Left => Some(b"\x1b[D".to_vec()),
+                Key::Home => Some(b"\x1b[H".to_vec()),
+                Key::End => Some(b"\x1b[F".to_vec()),
+                Key::Delete => Some(b"\x1b[3~".to_vec()),
+                Key::PageUp => Some(b"\x1b[5~".to_vec()),
+                Key::PageDown => Some(b"\x1b[6~".to_vec()),
+                _ => None,
+            };
+        }
+    };
+
+    let character = if shift {
+        character.to_ascii_uppercase()
+    } else {
+        character
+    };
+    let byte = if control && character.is_ascii_alphabetic() {
+        (character.to_ascii_lowercase() as u8) & 0x1f
+    } else {
+        character as u8
+    };
+    Some(vec![byte])
+}
+ } else { '4' }
+        }
+        Key::Key5 => {
+            if shift { '%' } else { '5' }
+        }
+        Key::Key6 => {
+            if shift { '^' } else { '6' }
+        }
+        Key::Key7 => {
+            if shift { '&' } else { '7' }
+        }
+        Key::Key8 => {
+            if shift { '*' } else { '8' }
+        }
+        Key::Key9 => {
+            if shift { '(' } else { '9' }
+        }
         Key::Space => ' ',
         _ => return match key {
             Key::Enter => Some(b"\r".to_vec()),
