@@ -791,8 +791,7 @@ impl TerminalDesktop {
         ui.add_space(8.0);
         if !WindowBackend::is_available() {
             ui.label(
-                RichText::new("Niri window controls are unavailable in this session.")
-                    .color(MUTED),
+                RichText::new("Niri window controls are unavailable in this session.").color(MUTED),
             );
         } else if let Some(error) = self.window_backend.error() {
             ui.colored_label(Color32::LIGHT_RED, error);
