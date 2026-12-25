@@ -122,7 +122,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                     continue;
                 }
                 let _ = editor.add_history_entry(line);
-                match execute(line, &mut previous_directory)? {
+                match execute(line, &mut previous_directory, &mut editor)? {
                     ShellAction::Continue => {}
                     ShellAction::Exit => break,
                 }
@@ -165,7 +165,11 @@ struct Redirection {
     append: bool,
 }
 
-fn execute(line: &str, previous_directory: &mut PathBuf) -> Result<ShellAction, Box<dyn Error>> {
+fn execute(
+    line: &str,
+    previous_directory: &mut PathBuf,
+    editor: &mut Editor<ShellHelper, DefaultHistory>,
+) -> Result<ShellAction, Box<dyn Error>> {
     let pipelines = match parse_shell_line(line) {
         Ok(pipelines) => pipelines,
         Err(error) => {
@@ -175,20 +179,6 @@ fn execute(line: &str, previous_directory: &mut PathBuf) -> Result<ShellAction, 
     };
 
     for mut pipeline in pipelines {
-        for command in &mut pipeline {
-            if let Some(name) = command.arguments.first_mut() {
-                if let Some(corrected) = common_typo_correction(name) {
-                    eprintln!(
-                        "{} corrected '{}' to '{}'",
-                        "oursh:".bright_black(),
-                        name.yellow(),
-                        corrected.green().bold()
-                    );
-                    *name = corrected.to_owned();
-                }
-            }
-        }
-
         if pipeline.len() == 1 {
             let command = &pipeline[0];
             if command.stdin.is_none() && command.stdout.is_none() && command.stderr.is_none() {
@@ -214,28 +204,56 @@ fn execute(line: &str, previous_directory: &mut PathBuf) -> Result<ShellAction, 
             continue;
         }
 
-        if let Some((command, suggestion)) = pipeline.iter().find_map(|specification| {
-            let name = specification.arguments.first()?;
+        let mut missing_command = false;
+        for specification in &mut pipeline {
+            let Some(name) = specification.arguments.first_mut() else {
+                continue;
+            };
             if command_exists(name) {
-                None
-            } else {
-                Some((name.clone(), suggest_command(name)))
+                continue;
             }
-        }) {
-            if let Some(suggestion) = suggestion {
-                eprintln!(
-                    "{} command '{}' was not found. Did you mean '{}'?",
-                    "oursh:".red().bold(),
-                    command,
-                    suggestion.green().bold()
-                );
-            } else {
+
+            let missing = name.clone();
+            let Some(suggestion) = suggest_command(&missing) else {
                 eprintln!(
                     "{} command '{}' was not found",
                     "oursh:".red().bold(),
-                    command
+                    missing
                 );
+                missing_command = true;
+                break;
+            };
+
+            let prompt = format!(
+                "{} command '{}' was not found. Did you mean '{}' ? [Y/n] ",
+                "oursh:".red().bold(),
+                missing.yellow(),
+                suggestion.green().bold()
+            );
+            match editor.readline(&prompt) {
+                Ok(answer) if answer.trim().is_empty()
+                    || matches!(answer.trim().to_ascii_lowercase().as_str(), "y" | "yes") =>
+                {
+                    *name = suggestion;
+                }
+                Ok(_) => {
+                    println!("Command cancelled.");
+                    missing_command = true;
+                    break;
+                }
+                Err(ReadlineError::Interrupted | ReadlineError::Eof) => {
+                    println!("Command cancelled.");
+                    missing_command = true;
+                    break;
+                }
+                Err(error) => {
+                    eprintln!("{} {error}", "input error:".red().bold());
+                    missing_command = true;
+                    break;
+                }
             }
+        }
+        if missing_command {
             continue;
         }
 
@@ -311,21 +329,42 @@ fn is_builtin(name: &str) -> bool {
     )
 }
 
-/// Correct only well-known, unambiguous keyboard transpositions/typos.
-/// Unknown commands are suggested rather than silently rewritten.
-fn common_typo_correction(command: &str) -> Option<&'static str> {
-    match command {
-        "sl" => Some("ls"),
-        "gti" => Some("git"),
-        "claer" => Some("clear"),
-        "gerp" | "grpe" => Some("grep"),
-        "mroe" => Some("more"),
-        "mkdri" => Some("mkdir"),
-        "pyhton" => Some("python"),
-        "pritnf" => Some("printf"),
-        "tuch" => Some("touch"),
-        _ => None,
+/// Find one clear, close match among commands available in PATH.
+/// Ambiguous matches are intentionally not guessed.
+fn suggest_command(command: &str) -> Option<String> {
+    suggest_command_from(command, available_commands())
+}
+
+fn suggest_command_from(
+    command: &str,
+    candidates: Vec<String>,
+) -> Option<String> {
+    let mut matches = candidates
+        .into_iter()
+        .map(|candidate| (edit_distance(command, &candidate), candidate))
+        .filter(|(distance, _)| *distance <= 2)
+        .collect::<Vec<_>>();
+    matches.sort_by(|left, right| left.0.cmp(&right.0).then_with(|| left.1.cmp(&right.1)));
+    let best = matches.first()?;
+    if matches.get(1).is_some_and(|next| next.0 == best.0) {
+        return None;
     }
+    Some(best.1.clone())
+}
+
+fn edit_distance(left: &str, right: &str) -> usize {
+    let right = right.chars().collect::<Vec<_>>();
+    let mut previous = (0..=right.len()).collect::<Vec<_>>();
+    for (row, left_char) in left.chars().enumerate() {
+        let mut current = vec![row + 1; right.len() + 1];
+        for (column, right_char) in right.iter().enumerate() {
+            current[column + 1] = (previous[column + 1] + 1)
+                .min(current[column] + 1)
+                .min(previous[column] + usize::from(left_char != *right_char));
+        }
+        previous = current;
+    }
+    previous[right.len()]
 }
 
 fn command_exists(command: &str) -> bool {
@@ -830,6 +869,12 @@ fn print_help() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn suggests_a_unique_close_command_without_auto_correcting() {
+        let candidates = vec!["ls".to_owned(), "less".to_owned(), "git".to_owned()];
+        assert_eq!(suggest_command_from("sl", candidates), Some("ls".to_owned()));
+    }
 
     #[test]
     fn prompt_segments_mark_ansi_sequences_as_non_printing() {
