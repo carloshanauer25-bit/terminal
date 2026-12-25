@@ -9,8 +9,14 @@ repository = "https://github.com/carloshanauer25-bit/terminal"
 [lib]
 path = "src/lib.rs"
 
+[[bin]]
+name = "terminal"
+path = "src/main.rs"
+
 [dependencies]
 vte = "0.15"
 portable-pty = "0.9"
+minifb = "0.27"
+fontdue = "0.9"
 
 [dev-dependencies]
