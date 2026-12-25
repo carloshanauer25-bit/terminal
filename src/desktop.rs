@@ -4,8 +4,10 @@ use eframe::egui::{self, Align, Align2, Color32, Id, Layout, RichText, Vec2};
 
 mod app_registry;
 mod terminal_view;
+mod window_backend;
 use app_registry::{AppCategory, AppRegistry, AppStatus};
 use terminal_view::TerminalPane;
+use window_backend::WindowBackend;
 
 const BG: Color32 = Color32::from_rgb(14, 17, 24);
 const SIDEBAR: Color32 = Color32::from_rgb(18, 22, 30);
@@ -195,6 +197,7 @@ pub struct TerminalDesktop {
     app_registry: AppRegistry,
     category_filter: Option<AppCategory>,
     discovery_errors: Vec<String>,
+    window_backend: WindowBackend,
 }
 
 impl TerminalDesktop {
@@ -222,6 +225,7 @@ impl TerminalDesktop {
             app_registry: AppRegistry::new(),
             category_filter: None,
             discovery_errors: Vec::new(),
+            window_backend: WindowBackend::default(),
         }
     }
 
@@ -777,6 +781,63 @@ impl TerminalDesktop {
                     });
             });
         }
+        ui.add_space(24.0);
+        ui.label(
+            RichText::new("EXTERNAL WINDOWS · NIRI")
+                .size(11.0)
+                .strong()
+                .color(MUTED),
+        );
+        ui.add_space(8.0);
+        if !WindowBackend::is_available() {
+            ui.label(
+                RichText::new("Niri window controls are unavailable in this session.")
+                    .color(MUTED),
+            );
+        } else if let Some(error) = self.window_backend.error() {
+            ui.colored_label(Color32::LIGHT_RED, error);
+        } else if self.window_backend.windows().is_empty() {
+            ui.label(
+                RichText::new("No external windows detected. Launch a GUI app to see it here.")
+                    .color(MUTED),
+            );
+        } else {
+            let external_windows = self.window_backend.windows().to_vec();
+            for window in external_windows {
+                ui.horizontal(|ui| {
+                    ui.vertical(|ui| {
+                        ui.label(RichText::new(&window.title).strong().color(TEXT));
+                        ui.label(
+                            RichText::new(format!("{} · window {}", window.app_id, window.id))
+                                .size(10.0)
+                                .color(MUTED),
+                        );
+                    });
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        if ui.small_button("Close").clicked() {
+                            if let Err(error) = self.window_backend.close(window.id) {
+                                self.discovery_errors.push(error);
+                            }
+                            self.window_backend.refresh_now();
+                        }
+                        if ui.small_button("Focus").clicked() {
+                            if let Err(error) = self.window_backend.focus(window.id) {
+                                self.discovery_errors.push(error);
+                            }
+                        }
+                        if window.is_focused {
+                            ui.label(RichText::new("FOCUSED").size(9.0).color(GREEN));
+                        }
+                    });
+                });
+                ui.separator();
+            }
+            ui.label(
+                RichText::new("These are native compositor windows, not embedded desktop panels.")
+                    .size(10.0)
+                    .color(MUTED),
+            );
+        }
     }
 
     fn settings_page(&mut self, ui: &mut egui::Ui) {
@@ -1142,6 +1203,7 @@ impl eframe::App for TerminalDesktop {
             );
         });
         self.app_registry.poll_processes();
+        self.window_backend.refresh_if_due();
         self.windows(&ctx);
         self.launcher(&ctx);
     }
