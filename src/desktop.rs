@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::process::{Child, Command};
 
 use eframe::egui::{self, Align, Align2, Color32, Id, Layout, RichText, Vec2};
 
@@ -21,6 +22,7 @@ pub enum DesktopApp {
     Files,
     Browser,
     Settings,
+    Steam,
 }
 
 impl DesktopApp {
@@ -30,6 +32,7 @@ impl DesktopApp {
             Self::Files => "Files",
             Self::Browser => "Browser",
             Self::Settings => "Settings",
+            Self::Steam => "Steam",
         }
     }
 
@@ -39,6 +42,7 @@ impl DesktopApp {
             Self::Files => "▤",
             Self::Browser => "◎",
             Self::Settings => "⚙",
+            Self::Steam => "S",
         }
     }
 
@@ -48,6 +52,7 @@ impl DesktopApp {
             Self::Files => "Browse files with Yazi in a managed terminal session.",
             Self::Browser => "A space for embedded web applications.",
             Self::Settings => "Customize the desktop and its behavior.",
+            Self::Steam => "Launch Steam as an external graphical application.",
         }
     }
 }
@@ -186,7 +191,8 @@ pub struct TerminalDesktop {
     workspace_count: usize,
     terminal_sessions: HashMap<u64, TerminalPane>,
     terminal_errors: HashMap<u64, String>,
-}
+    external_processes: HashMap<u64, Child>,
+    external_errors: HashMap<u64, String>,
 
 impl TerminalDesktop {
     pub fn new(cc: &eframe::CreationContext<'_>) -> Self {
@@ -210,6 +216,8 @@ impl TerminalDesktop {
             workspace_count: 4,
             terminal_sessions: HashMap::new(),
             terminal_errors: HashMap::new(),
+            external_processes: HashMap::new(),
+            external_errors: HashMap::new(),
         }
     }
 
@@ -221,6 +229,13 @@ impl TerminalDesktop {
         let session = match app {
             DesktopApp::Terminal => Some(TerminalPane::new()),
             DesktopApp::Files => Some(TerminalPane::new_command("yazi", &[])),
+            DesktopApp::Steam => {
+                match Command::new("steam").spawn() {
+                    Ok(child) => { self.external_processes.insert(id, child); }
+                    Err(error) => { self.external_errors.insert(id, error.to_string()); }
+                }
+                None
+            }
             DesktopApp::Browser | DesktopApp::Settings => None,
         };
         if let Some(session) = session {
@@ -417,6 +432,7 @@ impl TerminalDesktop {
                 DesktopApp::Files,
                 DesktopApp::Browser,
                 DesktopApp::Settings,
+                DesktopApp::Steam,
             ] {
                 egui::Frame::new()
                     .fill(SURFACE)
@@ -719,6 +735,17 @@ impl TerminalDesktop {
                                 "The first real app must render and receive input without a separate OS window.",
                             ).size(12.0).color(MUTED));
                         }
+                        DesktopApp::Steam => {
+                            if let Some(error) = self.external_errors.get(&window.id) {
+                                ui.colored_label(Color32::LIGHT_RED, format!("Could not launch Steam: {error}"));
+                                ui.label(RichText::new("Install Steam and make sure the steam command is available on PATH.").color(MUTED));
+                            } else if self.external_processes.contains_key(&window.id) {
+                                ui.label(RichText::new("Steam was launched as an external graphical application.").color(TEXT));
+                                ui.label(RichText::new("Its window is managed by your system compositor; it is not embedded in this terminal surface yet.").color(MUTED));
+                            } else {
+                                ui.label(RichText::new("Steam process has exited.").color(MUTED));
+                            }
+                        }
                         DesktopApp::Settings => {
                             ui.label(RichText::new("Desktop settings").strong().color(TEXT));
                             ui.label(RichText::new(
@@ -752,6 +779,9 @@ impl TerminalDesktop {
             self.window_manager.close(id);
             self.terminal_sessions.remove(&id);
             self.terminal_errors.remove(&id);
+            self.external_errors.remove(&id);
+            // Closing this launcher entry does not terminate an external application.
+            self.external_processes.remove(&id);
         }
     }
 
@@ -881,6 +911,9 @@ impl eframe::App for TerminalDesktop {
             });
             ui.label(RichText::new(format!("└{}", "─".repeat(110))).monospace().color(BORDER));
         });
+        for child in self.external_processes.values_mut() {
+            let _ = child.try_wait();
+        }
         self.windows(&ctx);
         self.launcher(&ctx);
     }
