@@ -9,12 +9,17 @@ pub struct Parser {
 }
 
 impl Default for Parser {
-    fn default() -> Self { Self::new() }
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 impl Parser {
     pub fn new() -> Self {
-        Self { state: VteParser::new(), saved_cursor: None }
+        Self {
+            state: VteParser::new(),
+            saved_cursor: None,
+        }
     }
 
     /// Feed raw terminal output. Parser state is retained between calls.
@@ -54,13 +59,20 @@ impl Perform for ScreenPerformer<'_> {
         ignore: bool,
         action: char,
     ) {
-        if ignore || !intermediates.is_empty() { return; }
+        if ignore || !intermediates.is_empty() {
+            return;
+        }
 
-        let values: Vec<u16> = params.iter()
+        let values: Vec<u16> = params
+            .iter()
             .map(|parameter| parameter.first().copied().unwrap_or(0))
             .collect();
         let value = |index: usize, default: u16| {
-            values.get(index).copied().filter(|value| *value != 0).unwrap_or(default)
+            values
+                .get(index)
+                .copied()
+                .filter(|value| *value != 0)
+                .unwrap_or(default)
         };
 
         match action {
@@ -78,19 +90,25 @@ impl Perform for ScreenPerformer<'_> {
             }
             'G' | '`' => {
                 let row = self.screen.cursor().row;
-                self.screen.set_cursor_position(value(0, 1).saturating_sub(1) as usize, row);
+                self.screen
+                    .set_cursor_position(value(0, 1).saturating_sub(1) as usize, row);
             }
             'd' => {
                 let column = self.screen.cursor().column;
-                self.screen.set_cursor_position(column, value(0, 1).saturating_sub(1) as usize);
+                self.screen
+                    .set_cursor_position(column, value(0, 1).saturating_sub(1) as usize);
             }
             'H' | 'f' => {
                 let row = value(0, 1).saturating_sub(1) as usize;
                 let column = value(1, 1).saturating_sub(1) as usize;
                 self.screen.set_cursor_position(column, row);
             }
-            'J' => self.screen.erase_in_display(values.first().copied().unwrap_or(0)),
-            'K' => self.screen.erase_in_line(values.first().copied().unwrap_or(0)),
+            'J' => self
+                .screen
+                .erase_in_display(values.first().copied().unwrap_or(0)),
+            'K' => self
+                .screen
+                .erase_in_line(values.first().copied().unwrap_or(0)),
             'S' => self.screen.scroll_up(value(0, 1) as usize),
             'T' => self.screen.scroll_down(value(0, 1) as usize),
             'm' => self.apply_sgr(&values),
@@ -105,7 +123,10 @@ impl Perform for ScreenPerformer<'_> {
     }
 
     fn esc_dispatch(&mut self, intermediates: &[u8], ignore: bool, byte: u8) {
-        if ignore || !intermediates.is_empty() { return; }
+        if ignore || !intermediates.is_empty() {
+            return;
+        }
+
         match byte {
             b'7' => *self.saved_cursor = Some(self.screen.cursor()),
             b'8' => {
@@ -129,6 +150,7 @@ impl ScreenPerformer<'_> {
     fn apply_sgr(&mut self, params: &[u16]) {
         let mut style = self.screen.style();
         let mut index = 0;
+
         if params.is_empty() {
             self.screen.reset_style();
             return;
@@ -157,8 +179,11 @@ impl ScreenPerformer<'_> {
                     match params[index + 1] {
                         5 => {
                             let color = Color::Indexed(params[index + 2].min(255) as u8);
-                            if foreground { style.foreground = color; }
-                            else { style.background = color; }
+                            if foreground {
+                                style.foreground = color;
+                            } else {
+                                style.background = color;
+                            }
                             index += 2;
                         }
                         2 if index + 4 < params.len() => {
@@ -167,8 +192,11 @@ impl ScreenPerformer<'_> {
                                 g: params[index + 3].min(255) as u8,
                                 b: params[index + 4].min(255) as u8,
                             };
-                            if foreground { style.foreground = color; }
-                            else { style.background = color; }
+                            if foreground {
+                                style.foreground = color;
+                            } else {
+                                style.background = color;
+                            }
                             index += 4;
                         }
                         _ => {}
@@ -178,6 +206,7 @@ impl ScreenPerformer<'_> {
             }
             index += 1;
         }
+
         self.screen.set_style(style);
     }
 }
@@ -187,7 +216,12 @@ mod tests {
     use super::*;
 
     fn row(screen: &Screen, row: usize) -> String {
-        screen.row(row).unwrap().iter().map(|cell| cell.character).collect()
+        screen
+            .row(row)
+            .unwrap()
+            .iter()
+            .map(|cell| cell.character)
+            .collect()
     }
 
     #[test]
@@ -223,7 +257,10 @@ mod tests {
         let mut parser = Parser::new();
         parser.advance(&mut screen, b"\x1b[3");
         parser.advance(&mut screen, b"2mOK");
-        assert_eq!(screen.row(0).unwrap()[0].style.foreground, Color::Indexed(2));
+        assert_eq!(
+            screen.row(0).unwrap()[0].style.foreground,
+            Color::Indexed(2)
+        );
         assert_eq!(&row(&screen, 0)[..2], "OK");
     }
 
@@ -234,7 +271,11 @@ mod tests {
         parser.advance(&mut screen, b"\x1b[38;2;12;34;56mX");
         assert_eq!(
             screen.row(0).unwrap()[0].style.foreground,
-            Color::Rgb { r: 12, g: 34, b: 56 }
+            Color::Rgb {
+                r: 12,
+                g: 34,
+                b: 56
+            }
         );
     }
 }
