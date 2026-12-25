@@ -440,7 +440,7 @@ fn run_pipeline(pipeline: &[CommandSpec]) -> Result<(), Box<dyn Error>> {
         }
     }
 
-    let mut children = Vec::new();
+    let mut children: Vec<std::process::Child> = Vec::new();
     let mut previous_stdout: Option<Stdio> = None;
     for (index, specification) in pipeline.iter().enumerate() {
         let mut command = Command::new(&specification.arguments[0]);
