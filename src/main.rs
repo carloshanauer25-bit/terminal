@@ -219,7 +219,7 @@ fn pressed_mouse_button_code(buttons: &HashSet<MouseButton>) -> Option<u8> {
         MouseButton::Forward,
     ]
     .iter()
-    .find(|button| buttons.contains(button))
+    .find(|button| buttons.contains(*button))
     .map(mouse_button_code)
 }
 
@@ -234,7 +234,7 @@ fn mouse_report(
     let y = row + 1;
     if sgr {
         format!(
-            "\\x1b[<{button};{x};{y}{}",
+            "\x1b[<{button};{x};{y}{}",
             if release { 'm' } else { 'M' }
         )
         .into_bytes()
@@ -243,7 +243,7 @@ fn mouse_report(
             0x1b,
             b'[',
             b'M',
-            button.saturating_add(32),
+            (if release { 3 } else { button }).saturating_add(32),
             (x.min(223) as u8).saturating_add(32),
             (y.min(223) as u8).saturating_add(32),
         ]
