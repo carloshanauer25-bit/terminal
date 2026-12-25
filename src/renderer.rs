@@ -60,10 +60,10 @@ impl AtlasAllocator {
     }
 }
 
-/// GPU glyph atlas and instanced-cell text renderer.
+/// GPU cell renderer with a cached glyph atlas.
 ///
-/// Cell backgrounds remain in the pixels buffer for now; glyph coverage and
-/// foreground colors are sampled and composited by a wgpu fragment shader.
+/// Cell backgrounds, glyphs, underlines, and the cursor are drawn as GPU
+/// quads; glyph coverage is sampled from a wgpu texture atlas.
 pub struct GpuGlyphRenderer {
     pipeline: wgpu::RenderPipeline,
     bind_group: wgpu::BindGroup,
