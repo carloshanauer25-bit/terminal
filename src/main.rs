@@ -57,56 +57,50 @@ fn main() -> Result<(), Box<dyn Error>> {
     };
 
     event_loop.set_control_flow(ControlFlow::Poll);
-    event_loop.run(move |event, target| {
-        match event {
-            Event::WindowEvent { window_id, event } if window_id == window.id() => {
-                match event {
-                    WindowEvent::CloseRequested => target.exit(),
-                    WindowEvent::Resized(size) => {
-                        if size.width > 0 && size.height > 0 {
-                            pixel_width = size.width as usize;
-                            if pixels.resize_surface(size.width, size.height).is_ok()
-                                && pixels.resize_buffer(size.width, size.height).is_ok()
-                            {
-                                let columns = (size.width as usize / CELL_WIDTH).max(1);
-                                let rows = (size.height as usize / CELL_HEIGHT).max(1);
-                                let _ = terminal.resize(columns, rows);
-                            }
-                        }
-                    }
-                    WindowEvent::ModifiersChanged(state) => {
-                        modifiers = state.state();
-                    }
-                    WindowEvent::KeyboardInput { event, .. }
-                        if event.state == ElementState::Pressed =>
+    event_loop.run(move |event, target| match event {
+        Event::WindowEvent { window_id, event } if window_id == window.id() => match event {
+            WindowEvent::CloseRequested => target.exit(),
+            WindowEvent::Resized(size) => {
+                if size.width > 0 && size.height > 0 {
+                    pixel_width = size.width as usize;
+                    if pixels.resize_surface(size.width, size.height).is_ok()
+                        && pixels.resize_buffer(size.width, size.height).is_ok()
                     {
-                        let control = modifiers.control_key();
-                        if !control {
-                            if let Some(text) = event.text.as_ref() {
-                                if !text.is_empty() {
-                                    let _ = terminal.write_input(text.as_bytes());
-                                }
-                            }
-                        }
-                        if let Some(bytes) = special_key_to_bytes(event.physical_key, control) {
-                            let _ = terminal.write_input(&bytes);
-                        }
+                        let columns = (size.width as usize / CELL_WIDTH).max(1);
+                        let rows = (size.height as usize / CELL_HEIGHT).max(1);
+                        let _ = terminal.resize(columns, rows);
                     }
-                    WindowEvent::RedrawRequested => {
-                        let _ = terminal.process_output();
-                        render(pixels.frame_mut(), pixel_width, terminal.screen(), &font);
-                        if pixels.render().is_err() {
-                            target.exit();
-                        }
-                    }
-                    _ => {}
                 }
             }
-            Event::AboutToWait => {
-                window.request_redraw();
+            WindowEvent::ModifiersChanged(state) => {
+                modifiers = state.state();
+            }
+            WindowEvent::KeyboardInput { event, .. } if event.state == ElementState::Pressed => {
+                let control = modifiers.control_key();
+                if !control {
+                    if let Some(text) = event.text.as_ref() {
+                        if !text.is_empty() {
+                            let _ = terminal.write_input(text.as_bytes());
+                        }
+                    }
+                }
+                if let Some(bytes) = special_key_to_bytes(event.physical_key, control) {
+                    let _ = terminal.write_input(&bytes);
+                }
+            }
+            WindowEvent::RedrawRequested => {
+                let _ = terminal.process_output();
+                render(pixels.frame_mut(), pixel_width, terminal.screen(), &font);
+                if pixels.render().is_err() {
+                    target.exit();
+                }
             }
             _ => {}
+        },
+        Event::AboutToWait => {
+            window.request_redraw();
         }
+        _ => {}
     })?;
     Ok(())
 }
