@@ -61,9 +61,12 @@ impl Perform for ScreenPerformer<'_> {
             .iter()
             .map(|parameter| parameter.first().copied().unwrap_or(0))
             .collect();
-        let dec_mode = values
-            .iter()
-            .any(|mode| matches!(*mode, 25 | 47 | 1047 | 1048 | 1049 | 1000 | 1002 | 1003 | 1006));
+        let dec_mode = values.iter().any(|mode| {
+            matches!(
+                *mode,
+                25 | 47 | 1047 | 1048 | 1049 | 1000 | 1002 | 1003 | 1006
+            )
+        });
         let private_mode = intermediates == b"?" || (matches!(action, 'h' | 'l') && dec_mode);
         if !intermediates.is_empty() && !private_mode {
             return;
@@ -83,14 +86,14 @@ impl Perform for ScreenPerformer<'_> {
                     for mode in &values {
                         match mode {
                             25 => self.screen.set_cursor_visible(enabled),
-                            1000 if enabled => {
-                                self.screen.set_mouse_tracking(MouseTracking::Press)
-                            }
+                            1000 if enabled => self.screen.set_mouse_tracking(MouseTracking::Press),
                             1000 => self.screen.clear_mouse_tracking(MouseTracking::Press),
                             1002 if enabled => {
                                 self.screen.set_mouse_tracking(MouseTracking::ButtonMotion)
                             }
-                            1002 => self.screen.clear_mouse_tracking(MouseTracking::ButtonMotion),
+                            1002 => self
+                                .screen
+                                .clear_mouse_tracking(MouseTracking::ButtonMotion),
                             1003 if enabled => {
                                 self.screen.set_mouse_tracking(MouseTracking::AnyMotion)
                             }
