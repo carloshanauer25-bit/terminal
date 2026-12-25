@@ -1,6 +1,6 @@
 use vte::{Params, Parser as VteParser, Perform};
 
-use super::{Color, Cursor, Screen, Style};
+use super::{Color, Cursor, MouseTracking, Screen, Style};
 
 /// Incremental VT parser backed by the `vte` state machine.
 pub struct Parser {
@@ -63,7 +63,7 @@ impl Perform for ScreenPerformer<'_> {
             .collect();
         let dec_mode = values
             .iter()
-            .any(|mode| matches!(*mode, 25 | 47 | 1047 | 1048 | 1049));
+            .any(|mode| matches!(*mode, 25 | 47 | 1047 | 1048 | 1049 | 1000 | 1002 | 1003 | 1006));
         let private_mode = intermediates == b"?" || (matches!(action, 'h' | 'l') && dec_mode);
         if !intermediates.is_empty() && !private_mode {
             return;
@@ -83,6 +83,19 @@ impl Perform for ScreenPerformer<'_> {
                     for mode in &values {
                         match mode {
                             25 => self.screen.set_cursor_visible(enabled),
+                            1000 if enabled => {
+                                self.screen.set_mouse_tracking(MouseTracking::Press)
+                            }
+                            1000 => self.screen.clear_mouse_tracking(MouseTracking::Press),
+                            1002 if enabled => {
+                                self.screen.set_mouse_tracking(MouseTracking::ButtonMotion)
+                            }
+                            1002 => self.screen.clear_mouse_tracking(MouseTracking::ButtonMotion),
+                            1003 if enabled => {
+                                self.screen.set_mouse_tracking(MouseTracking::AnyMotion)
+                            }
+                            1003 => self.screen.clear_mouse_tracking(MouseTracking::AnyMotion),
+                            1006 => self.screen.set_sgr_mouse(enabled),
                             47 | 1047 | 1049 => {
                                 if enabled {
                                     self.screen.enter_alternate_screen();
@@ -298,6 +311,25 @@ mod tests {
         assert_eq!(row(&screen, 2), "    ");
         assert_eq!(row(&screen, 3), "4444");
         assert_eq!(screen.scrollback_len(), 0);
+    }
+
+    #[test]
+    fn parses_mouse_tracking_and_sgr_mouse_modes() {
+        let mut screen = Screen::new(8, 2, 10);
+        let mut parser = Parser::new();
+
+        parser.advance(&mut screen, b"\\x1b[?1000h\\x1b[?1006h");
+        assert_eq!(screen.mouse_tracking(), MouseTracking::Press);
+        assert!(screen.sgr_mouse());
+
+        parser.advance(&mut screen, b"\\x1b[?1000l\\x1b[?1006l");
+        assert_eq!(screen.mouse_tracking(), MouseTracking::Disabled);
+        assert!(!screen.sgr_mouse());
+
+        parser.advance(&mut screen, b"\\x1b[?1002h");
+        assert_eq!(screen.mouse_tracking(), MouseTracking::ButtonMotion);
+        parser.advance(&mut screen, b"\\x1b[?1003h");
+        assert_eq!(screen.mouse_tracking(), MouseTracking::AnyMotion);
     }
 
     #[test]
