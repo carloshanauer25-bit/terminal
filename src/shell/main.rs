@@ -383,7 +383,7 @@ fn is_adjacent_transposition(left: &str, right: &str) -> bool {
     matches!(
         differences.as_slice(),
         [first, second]
-            if second == &(first + 1)
+            if *second == *first + 1
                 && left[*first] == right[*second]
                 && left[*second] == right[*first]
     )
