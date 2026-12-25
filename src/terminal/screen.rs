@@ -412,7 +412,11 @@ impl Screen {
         if cell_width == 0 {
             return;
         }
-        let cell_width = if cell_width > self.width { 1 } else { cell_width };
+        let cell_width = if cell_width > self.width {
+            1
+        } else {
+            cell_width
+        };
 
         if self.wrap_pending || self.cursor.column + cell_width > self.width {
             self.cursor.column = 0;
@@ -475,9 +479,7 @@ fn resize_rows(rows: &mut Vec<Vec<Cell>>, width: usize, height: usize) {
         for column in 0..row.len() {
             if row[column].width == 2 && column + 1 >= width {
                 row[column] = Cell::blank();
-            } else if row[column].width == 0
-                && (column == 0 || row[column - 1].width != 2)
-            {
+            } else if row[column].width == 0 && (column == 0 || row[column - 1].width != 2) {
                 row[column] = Cell::blank();
             }
         }
