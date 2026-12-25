@@ -1,8 +1,8 @@
 use std::collections::BTreeSet;
 use std::env;
 use std::error::Error;
-use std::fs::{File, OpenOptions};
 use std::fmt::Display;
+use std::fs::{File, OpenOptions};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
@@ -665,4 +665,3 @@ mod shell_parser_tests {
         assert!(parse_shell_line("printf hello |").is_err());
     }
 }
-
