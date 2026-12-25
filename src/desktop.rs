@@ -670,6 +670,7 @@ impl TerminalDesktop {
         let mut minimized = Vec::new();
         let mut focused = Vec::new();
         let active_window = self.window_manager.active_window();
+        let launcher_open = self.launcher_open;
         let terminal_sessions = &mut self.terminal_sessions;
         let terminal_errors = &self.terminal_errors;
 
@@ -699,7 +700,7 @@ impl TerminalDesktop {
                     match window.app {
                         DesktopApp::Terminal => {
                             if let Some(pane) = terminal_sessions.get_mut(&window.id) {
-                                pane.ui(ui, active_window == Some(window.id));
+                                pane.ui(ui, active_window == Some(window.id) && !launcher_open);
                             } else if let Some(error) = terminal_errors.get(&window.id) {
                                 ui.colored_label(Color32::LIGHT_RED, format!("Could not start oursh: {error}"));
                                 ui.label(RichText::new(
