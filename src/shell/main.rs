@@ -664,4 +664,32 @@ mod shell_parser_tests {
     fn rejects_a_trailing_pipeline_operator() {
         assert!(parse_shell_line("printf hello |").is_err());
     }
+
+    #[test]
+    fn executes_input_redirection_pipeline_and_output_redirection() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+
+        static NEXT_TEST_FILE: AtomicUsize = AtomicUsize::new(0);
+        let base = env::temp_dir().join(format!(
+            "oursh-pipeline-{}-{}",
+            std::process::id(),
+            NEXT_TEST_FILE.fetch_add(1, Ordering::Relaxed)
+        ));
+        let input = base.with_extension("in");
+        let output = base.with_extension("out");
+        std::fs::write(&input, "hello").expect("write pipeline input");
+
+        let line = format!(
+            "cat < {} | tr a-z A-Z > {}",
+            input.display(),
+            output.display()
+        );
+        let parsed = parse_shell_line(&line).expect("parse executable pipeline");
+        run_pipeline(&parsed[0]).expect("run pipeline");
+
+        assert_eq!(std::fs::read_to_string(&output).expect("read pipeline output"), "HELLO");
+        let _ = std::fs::remove_file(input);
+        let _ = std::fs::remove_file(output);
+    }
+
 }
