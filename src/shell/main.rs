@@ -151,10 +151,7 @@ fn build_prompt() -> String {
         .or_else(|_| env::var("USERNAME"))
         .unwrap_or_else(|_| "user".into());
     let host = env::var("HOSTNAME")
-        .or_else(|_| {
-            std::fs::read_to_string("/etc/hostname")
-                .map(|value| value.trim().to_owned())
-        })
+        .or_else(|_| std::fs::read_to_string("/etc/hostname").map(|value| value.trim().to_owned()))
         .unwrap_or_else(|_| "machine".into());
     let current = env::current_dir().unwrap_or_else(|_| PathBuf::from("?"));
     let home = env::var_os("HOME").map(PathBuf::from);
