@@ -28,8 +28,8 @@ pub struct Style {
 
 /// One character and its style.
 ///
-/// This first version stores one Rust `char` per cell. Grapheme clusters and
-/// double-width characters are not implemented yet.
+/// A cell stores one Unicode scalar. Double-width glyphs use a continuation
+/// cell; combining marks and grapheme-cluster shaping remain incomplete.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Cell {
     pub character: char,
