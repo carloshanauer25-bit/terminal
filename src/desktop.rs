@@ -193,6 +193,7 @@ pub struct TerminalDesktop {
     terminal_errors: HashMap<u64, String>,
     external_processes: HashMap<u64, Child>,
     external_errors: HashMap<u64, String>,
+}
 
 impl TerminalDesktop {
     pub fn new(cc: &eframe::CreationContext<'_>) -> Self {
@@ -332,8 +333,7 @@ impl TerminalDesktop {
                     for app in [
                         DesktopApp::Terminal,
                         DesktopApp::Files,
-                        DesktopApp::Browser,
-                        DesktopApp::Settings,
+                        DesktopApp::Steam,
                     ] {
                         let button =
                             egui::Button::new(RichText::new(app.icon()).size(22.0).color(TEXT))
@@ -430,7 +430,6 @@ impl TerminalDesktop {
             for app in [
                 DesktopApp::Terminal,
                 DesktopApp::Files,
-                DesktopApp::Steam,
                 DesktopApp::Steam,
             ] {
                 egui::Frame::new()
