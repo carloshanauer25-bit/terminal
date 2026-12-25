@@ -2,4 +2,4 @@
 
 pub mod terminal;
 
-pub use terminal::{Cell, Color, Cursor, Parser, PtySession, Screen, Style, Terminal};
+pub use terminal::{Cell, Color, Cursor, MouseTracking, Parser, PtySession, Screen, Style, Terminal};
