@@ -193,7 +193,7 @@ fn build_prompt() -> String {
 
 /// Mark ANSI styling as non-printing so the line editor keeps its cursor aligned.
 fn prompt_segment(value: impl Display) -> String {
-    format!("\\x01{value}\\x02")
+    format!("\x01{value}\x02")
 }
 
 fn git_branch(directory: &Path) -> Option<String> {
@@ -264,8 +264,8 @@ mod tests {
     #[test]
     fn prompt_segments_mark_ansi_sequences_as_non_printing() {
         let segment = prompt_segment("colored");
-        assert!(segment.starts_with("\\x01"));
-        assert!(segment.ends_with("\\x02"));
+        assert!(segment.starts_with("\x01"));
+        assert!(segment.ends_with("\x02"));
         assert!(segment.contains("colored"));
     }
 }
