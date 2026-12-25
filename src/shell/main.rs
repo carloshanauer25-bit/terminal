@@ -215,15 +215,22 @@ fn execute(line: &str, previous_directory: &mut PathBuf) -> Result<ShellAction, 
 
         if let Some((command, suggestion)) = pipeline.iter().find_map(|specification| {
             let name = specification.arguments.first()?;
-            (!command_exists(name)).then(|| (name.clone(), suggest_command(name))).flatten()
-                .map(|suggestion| (name.clone(), suggestion))
+            if command_exists(name) {
+                None
+            } else {
+                Some((name.clone(), suggest_command(name)))
+            }
         }) {
-            eprintln!(
-                "{} command '{}' was not found. Did you mean '{}'?",
-                "oursh:".red().bold(),
-                command,
-                suggestion.green().bold()
-            );
+            if let Some(suggestion) = suggestion {
+                eprintln!(
+                    "{} command '{}' was not found. Did you mean '{}'?",
+                    "oursh:".red().bold(),
+                    command,
+                    suggestion.green().bold()
+                );
+            } else {
+                eprintln!("{} command '{}' was not found", "oursh:".red().bold(), command);
+            }
             continue;
         }
 
