@@ -1,33 +1,64 @@
 # Architecture
 
-The project has two cooperating parts: a reusable terminal engine and a desktop host application. Terminal Desktop is initially an ordinary application window launched from the user's existing desktop environment. It must not modify login sessions, replace Niri, install or start a compositor, or enable autostart during this prototype phase.
+Terminal Desktop is a terminal-native application environment. It is not a conventional desktop environment recreated inside a terminal-looking window. The product should make terminal workflows easier to discover, customize, and combine, while providing compatibility for GUI software and games.
 
-## Major boundaries
+During early development, Terminal Desktop remains an ordinary application launched from the user's existing desktop. It must not modify login sessions, replace Niri, install or start a compositor, or enable autostart.
 
-- **Terminal engine** — terminal model, VT parser, PTY/session, input translation, and terminal rendering. It should be mountable by another host and instantiated only when the user opens a terminal view.
-- **Desktop host** — owns the main native window, event loop, GPU/UI context, application lifecycle, and desktop-level state.
-- **Desktop shell** — panels, app launcher, dock, workspace switcher, status area, and visual theme.
-- **Internal window manager** — tracks app windows, focus, stacking, minimize/restore, close, geometry, and workspace assignment inside the host surface. These are not native OS windows.
-- **Application rendering** — a bridge for embedding application content and forwarding input. The first proof should embed one graphical app without creating an independent OS window.
-- **Platform integration** — Linux-first capabilities that can be added after the application-host prototype is reliable.
+## Product boundaries
+
+- **Terminal engine** — reusable terminal model, VT parser, PTY/session management, input translation, and rendering. It must be mountable by the desktop host.
+- **Desktop host** — owns the native host window, event loop, rendering context, application lifecycle, and desktop-level state.
+- **Terminal-native shell** — dashboard, launcher, workspaces, panels, layout, keyboard navigation, theme, and customization. Its visual language is terminal-first: monospace typography, text, box-drawing borders, restrained colors, and keyboard-first interaction.
+- **Application runtime** — starts and manages applications according to their capabilities. It should not hardcode each application's implementation into the window manager.
+- **TUI application integration** — launches existing terminal applications in managed PTY sessions. Yazi is the intended file-manager integration example; Settings and core environment tools should be purpose-built TUIs where appropriate.
+- **Native application modules** — first-party tools such as the launcher, settings, workspace manager, and agent interface. These should use a common app lifecycle and command/action interface.
+- **GUI compatibility layer** — launches and supervises external graphical apps and games (for example Steam). Window embedding/management is platform-specific and must be implemented using real Linux display-system capabilities, not simulated by drawing a fake window in the host UI.
+- **Agent runtime** — exposes approved tools and contextual actions to agents, with explicit permission boundaries, visible execution, cancellation, and logs.
 
 ## Current implementation
 
 The terminal engine is exposed from the library crate. The standalone `terminal` binary remains a development frontend that owns a winit window and launches `oursh` as the child process inside its PTY.
 
-The new `terminal-desktop` binary uses egui/eframe to open a separate native host window. The shell is moving toward a terminal-native desktop: an intentionally empty workspace by default, a compact text-first workspace header, box-drawing separators, and a keyboard-driven application launcher (Ctrl+Space). Applications open as internal windows over the empty canvas. The previous navigation rail, pinned-app dashboard, and bottom dock are no longer part of the default workspace. Egui owns in-host window movement and resizing. Ctrl+Alt+Left/Right switches workspaces. Optional widgets are a later layer and must remain behind application windows, configurable, and absent by default.
+The `terminal-desktop` binary uses egui/eframe as an experimental native host. It has a compact text-first workspace header, box-drawing separators, a keyboard-driven application launcher (Ctrl+Space), workspace switching, an internal window model, and a PTY-backed terminal view. The host framework is provisional; it must not dictate a conventional desktop UX or prevent a terminal-native application model.
 
-The internal window model is separate from the native Niri window manager. Niri continues to manage the one Terminal Desktop host window like any other application.
+Some current app entries (Files, Browser, Settings) are placeholders. The existing terminal view is the only real app integration in the desktop prototype. The old dashboard/page implementation is not the product specification and should be removed or replaced as the terminal-native app runtime develops.
+
+## Application model
+
+Applications should be described independently of the window manager. A registry/manifest should provide, at minimum:
+
+- Stable application ID and display name.
+- Category and discoverability metadata.
+- Launch kind: embedded TUI, first-party native TUI, or external GUI.
+- Executable/arguments or an internal module factory, as appropriate.
+- PTY and terminal requirements for TUI applications.
+- Lifecycle state, working directory, environment, and exit status.
+- Capabilities and permissions required by the application.
+
+The window/workspace manager should handle placement, focus, stacking, and lifecycle without knowing application-specific behavior.
+
+### TUI applications
+
+A TUI application runs as a child process in a managed PTY. The desktop provides terminal dimensions, input, output, resize, exit handling, and session restoration where supported. Existing tools should be reused rather than reimplemented. Yazi is the first target for the file-manager experience.
+
+### GUI applications and games
+
+GUI compatibility is an important adoption feature, but it is not the default application model. The first goal is reliable discovery, launching, process supervision, and return-to-desktop behavior for external apps and games. Deeper window integration should be evaluated separately for Wayland and X11. Wayland's application isolation means arbitrary native windows cannot simply be reparented into an egui surface; any embedded mode needs a supported compositor/protocol strategy. Until then, a well-managed external window is preferable to a fake embedded view.
+
+### Agents
+
+Agents should be exposed as a first-class terminal-native application. The initial integration should focus on a clear interface for tasks, tool permissions, execution output, cancellation, and audit history. Agents must not receive unrestricted shell/file/system access by default. Tool access should be explicit, scoped, and user-approved.
 
 ## Integration sequence
 
-1. Keep Terminal Desktop launchable as a regular application on Niri.
-2. **First terminal integration implemented:** opening a Terminal app window creates a PTY-backed terminal view inside the host surface and launches bundled `oursh` when available. It forwards text and common special keys, resizes the PTY, and renders the terminal screen through egui. It still needs selection, clipboard, mouse input, broader VT coverage, and real-machine testing.
-3. Prove one graphical application can be rendered inside the desktop surface with responsive input and no unwanted separate OS window. Select a suitable embedding/runtime technology based on the first target application rather than assuming the terminal graphics protocol can embed arbitrary native apps.
-4. Grow the internal window manager: tiling/floating modes, persistent geometry, richer focus/stacking behavior, keyboard shortcuts, and workspace polish.
-5. Establish the TUI visual system: configurable palettes, monospaced typography, box-drawing borders, optional panels/widgets, and keyboard-first navigation. Keep the workspace empty by default and ensure application windows stack above any optional widgets.
-6. Replace the Files, Browser, and Settings shells with real application integrations and customization.
-7. Only after repeated real-machine validation should deeper compositor/session integration be considered.
+1. **Stabilize the terminal host.** Keep the standalone terminal and desktop terminal view sharing one engine; improve input, selection, clipboard, mouse reporting, and resize behavior.
+2. **Establish the application runtime.** Introduce a small app descriptor/registry and lifecycle abstraction before adding many app-specific branches to the window manager.
+3. **Deliver real TUI applications.** Integrate Yazi through a managed PTY, then build Settings and environment controls as native TUIs. Remove placeholder app screens that imply integrations are complete.
+4. **Make the experience discoverable.** Build a searchable launcher, onboarding/help, command palette, keyboard shortcut reference, and customization UI with sensible defaults.
+5. **Add agent integration.** Start with a permission-aware agent TUI and a narrow tool API; add more capabilities only with clear approvals and logs.
+6. **Deliver GUI compatibility.** First implement external GUI/game discovery, launching, process tracking, and workspace awareness. Research and prototype Wayland/X11 window integration independently; do not block the terminal-native product on universal embedding.
+7. **Expand customization.** Themes, palettes, fonts, borders, layouts, optional widgets/panels, per-workspace configuration, and app behavior should be user-configurable. Keep the default workspace uncluttered.
+8. **Validate on real Linux systems.** Continue running as a normal app on Niri until stable. Only consider deeper session/compositor integration after repeated real-machine testing.
 
 ## Terminal engine details
 
@@ -39,10 +70,10 @@ The VT parser uses `vte` for incremental escape-sequence parsing. It handles com
 
 ## Rendering technology
 
-The standalone terminal frontend uses winit and a wgpu-backed pixels surface. Its renderer draws cell backgrounds, glyphs, underlines, and the cursor through a wgpu shader and cached glyph texture atlas.
+The standalone terminal frontend uses winit and a wgpu-backed pixels surface. Terminal Desktop currently uses egui/eframe for its host UI and internal window UI. This is an experimental implementation choice, not a commitment to use GUI widgets as the product's primary interaction model.
 
-Terminal Desktop currently uses egui/eframe for its native application shell and internal window UI. This is a deliberate starting framework, not a final commitment to the rendering bridge for every future application. The terminal renderer currently uses a different wgpu generation from eframe's renderer, so direct GPU-resource sharing is not implemented. The terminal-view extraction milestone must resolve this boundary explicitly rather than pretending the existing standalone renderer is already embeddable.
+The terminal renderer currently uses a different wgpu generation from eframe's renderer, so direct GPU-resource sharing is not implemented. Any future renderer consolidation or terminal-cell surface integration must be explicit and tested.
 
 ## Compatibility and limitations
 
-The terminal is an early compatibility layer. Combining-mark/grapheme shaping, text selection, clipboard integration, mouse modifiers, and broad VT compatibility remain incomplete. Rio-VT is included as an evaluation/migration path; it is not yet the active production parser/screen engine.
+The terminal is an early compatibility layer. Combining-mark/grapheme shaping, text selection, clipboard integration, mouse modifiers, and broad VT compatibility remain incomplete. Rio-VT is included as an evaluation/migration path; it is not yet the active production parser/screen engine. GUI app launching, window embedding, Yazi integration, Settings TUI, and agent integration are not yet implemented.
