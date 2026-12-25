@@ -624,7 +624,7 @@ mod tests {
 }
 
 #[cfg(test)]
-mod tests {
+mod shell_parser_tests {
     use super::*;
 
     #[test]
