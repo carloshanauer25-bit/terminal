@@ -1,10 +1,16 @@
 use std::error::Error;
 use std::fs;
 use std::path::Path;
+use std::sync::Arc;
 
 use fontdue::{Font, FontSettings};
-use minifb::{Key, KeyRepeat, Window, WindowOptions};
+use pixels::{Pixels, SurfaceTexture};
 use terminal::{Color, Screen, Terminal};
+use winit::dpi::PhysicalSize;
+use winit::event::{ElementState, Event, WindowEvent};
+use winit::event_loop::{ControlFlow, EventLoop};
+use winit::keyboard::{KeyCode, PhysicalKey};
+use winit::window::{Window, WindowAttributes};
 
 const CELL_WIDTH: usize = 10;
 const CELL_HEIGHT: usize = 20;
@@ -13,59 +19,76 @@ const SCROLLBACK_LIMIT: usize = 10_000;
 
 fn main() -> Result<(), Box<dyn Error>> {
     let font = load_font()?;
-    let mut columns = 100;
-    let mut rows = 35;
-    let mut terminal = Terminal::spawn_default(columns, rows, SCROLLBACK_LIMIT)?;
+    let event_loop = EventLoop::new()?;
+    let initial_width = 100 * CELL_WIDTH;
+    let initial_height = 35 * CELL_HEIGHT;
+    let window = Arc::new(event_loop.create_window(
+        WindowAttributes::default()
+            .with_title("Terminal")
+            .with_inner_size(PhysicalSize::new(initial_width as u32, initial_height as u32))
+            .with_min_inner_size(PhysicalSize::new(320, 200)),
+    )?);
 
-    let mut window = Window::new(
-        "Terminal",
-        columns * CELL_WIDTH,
-        rows * CELL_HEIGHT,
-        WindowOptions {
-            resize: true,
-            ..WindowOptions::default()
-        },
+    let size = window.inner_size();
+    let surface = SurfaceTexture::new(size.width, size.height, window.clone());
+    let mut pixels = Pixels::new(size.width, size.height, surface)?;
+    let mut terminal = Terminal::spawn_default(
+        (size.width as usize / CELL_WIDTH).max(1),
+        (size.height as usize / CELL_HEIGHT).max(1),
+        SCROLLBACK_LIMIT,
     )?;
 
-    let (mut window_width, mut window_height) = window.get_size();
-    let mut buffer = vec![0_u32; window_width * window_height];
-
-    while window.is_open() {
-        terminal.process_output()?;
-
-        let (next_width, next_height) = window.get_size();
-        if next_width != window_width || next_height != window_height {
-            window_width = next_width;
-            window_height = next_height;
-            columns = (window_width / CELL_WIDTH).max(1);
-            rows = (window_height / CELL_HEIGHT).max(1);
-            terminal.resize(columns, rows)?;
-            buffer.resize(window_width * window_height, 0);
-        }
-
-        let shift = window.is_key_down(Key::LeftShift) || window.is_key_down(Key::RightShift);
-        let control = window.is_key_down(Key::LeftCtrl) || window.is_key_down(Key::RightCtrl);
-
-        for key in window.get_keys_pressed(KeyRepeat::Yes) {
-            if let Some(bytes) = key_to_bytes(key, shift, control) {
-                terminal.write_input(&bytes)?;
+    event_loop.set_control_flow(ControlFlow::Poll);
+    event_loop.run(move |event, target| {
+        match event {
+            Event::WindowEvent { window_id, event } if window_id == window.id() => {
+                match event {
+                    WindowEvent::CloseRequested => target.exit(),
+                    WindowEvent::Resized(size) => {
+                        if size.width > 0 && size.height > 0 {
+                            if pixels.resize_surface(size.width, size.height).is_ok()
+                                && pixels.resize_buffer(size.width, size.height).is_ok()
+                            {
+                                let columns = (size.width as usize / CELL_WIDTH).max(1);
+                                let rows = (size.height as usize / CELL_HEIGHT).max(1);
+                                let _ = terminal.resize(columns, rows);
+                            }
+                        }
+                    }
+                    WindowEvent::KeyboardInput { event, .. }
+                        if event.state == ElementState::Pressed =>
+                    {
+                        let control = event
+                            .modifiers()
+                            .state()
+                            .control_key();
+                        if !control {
+                            if let Some(text) = event.text.as_ref() {
+                                if !text.is_empty() {
+                                    let _ = terminal.write_input(text.as_bytes());
+                                }
+                            }
+                        }
+                        if let Some(bytes) = special_key_to_bytes(event.physical_key, control) {
+                            let _ = terminal.write_input(&bytes);
+                        }
+                    }
+                    WindowEvent::RedrawRequested => {
+                        let _ = terminal.process_output();
+                        render(pixels.frame_mut(), terminal.screen(), &font);
+                        if pixels.render().is_err() {
+                            target.exit();
+                        }
+                    }
+                    _ => {}
+                }
             }
+            Event::AboutToWait => {
+                window.request_redraw();
+            }
+            _ => {}
         }
-
-        render(
-            &mut buffer,
-            window_width,
-            window_height,
-            terminal.screen(),
-            &font,
-        );
-        window.update_with_buffer(&buffer, window_width, window_height)?;
-
-        if terminal.try_wait()?.is_some() {
-            break;
-        }
-    }
-
+    })?;
     Ok(())
 }
 
@@ -77,7 +100,6 @@ fn load_font() -> Result<Font, Box<dyn Error>> {
                 .map_err(|error| format!("could not load font {path}: {error}").into());
         }
     }
-
     Err("No monospace font found. Install DejaVu Sans Mono or Liberation Mono.".into())
 }
 
@@ -111,50 +133,37 @@ fn font_candidates() -> Vec<&'static str> {
     Vec::new()
 }
 
-fn render(buffer: &mut [u32], width: usize, height: usize, screen: &Screen, font: &Font) {
-    buffer.fill(0x10131B);
+fn render(frame: &mut [u8], screen: &Screen, font: &Font) {
+    for pixel in frame.chunks_exact_mut(4) {
+        pixel.copy_from_slice(&[16, 19, 27, 255]);
+    }
 
+    let width = (frame.len() / 4 / screen.height().max(1)).max(1);
     for row in 0..screen.height() {
-        let Some(cells) = screen.row(row) else {
-            continue;
-        };
-
+        let Some(cells) = screen.row(row) else { continue };
         for (column, cell) in cells.iter().enumerate() {
             let mut style = cell.style;
             if style.inverse {
                 std::mem::swap(&mut style.foreground, &mut style.background);
             }
-
             let foreground = rgb(style.foreground, true, style.bold);
             let background = rgb(style.background, false, false);
             let x = column * CELL_WIDTH;
             let y = row * CELL_HEIGHT;
-
-            fill_rect(
-                buffer,
-                width,
-                height,
-                x,
-                y,
-                CELL_WIDTH,
-                CELL_HEIGHT,
-                background,
-            );
+            fill_rect(frame, width, x, y, CELL_WIDTH, CELL_HEIGHT, background);
 
             if cell.character != ' ' && !cell.character.is_control() {
                 let (metrics, bitmap) = font.rasterize(cell.character, FONT_SIZE);
                 let baseline = y as i32 + CELL_HEIGHT as i32 - 3;
                 let glyph_x = x as i32 + metrics.xmin;
                 let glyph_y = baseline - metrics.height as i32 - metrics.ymin;
-
                 for gy in 0..metrics.height {
                     for gx in 0..metrics.width {
                         let alpha = bitmap[gy * metrics.width + gx];
                         if alpha != 0 {
                             blend_pixel(
-                                buffer,
+                                frame,
                                 width,
-                                height,
                                 glyph_x + gx as i32,
                                 glyph_y + gy as i32,
                                 foreground,
@@ -164,18 +173,8 @@ fn render(buffer: &mut [u32], width: usize, height: usize, screen: &Screen, font
                     }
                 }
             }
-
             if style.underline {
-                fill_rect(
-                    buffer,
-                    width,
-                    height,
-                    x,
-                    y + CELL_HEIGHT - 2,
-                    CELL_WIDTH,
-                    1,
-                    foreground,
-                );
+                fill_rect(frame, width, x, y + CELL_HEIGHT - 2, CELL_WIDTH, 1, foreground);
             }
         }
     }
@@ -183,9 +182,8 @@ fn render(buffer: &mut [u32], width: usize, height: usize, screen: &Screen, font
     let cursor = screen.cursor();
     if cursor.column < screen.width() && cursor.row < screen.height() {
         fill_rect(
-            buffer,
+            frame,
             width,
-            height,
             cursor.column * CELL_WIDTH,
             cursor.row * CELL_HEIGHT + CELL_HEIGHT - 2,
             CELL_WIDTH,
@@ -196,45 +194,39 @@ fn render(buffer: &mut [u32], width: usize, height: usize, screen: &Screen, font
 }
 
 fn fill_rect(
-    buffer: &mut [u32],
+    frame: &mut [u8],
     width: usize,
-    height: usize,
     x: usize,
     y: usize,
     rect_width: usize,
     rect_height: usize,
     color: u32,
 ) {
+    let height = frame.len() / 4 / width;
     for py in y..(y + rect_height).min(height) {
-        let start = py * width + x.min(width);
-        let end = py * width + (x + rect_width).min(width);
-        if start < end {
-            buffer[start..end].fill(color);
+        for px in x..(x + rect_width).min(width) {
+            let index = (py * width + px) * 4;
+            frame[index] = (color >> 16) as u8;
+            frame[index + 1] = (color >> 8) as u8;
+            frame[index + 2] = color as u8;
+            frame[index + 3] = 255;
         }
     }
 }
 
-fn blend_pixel(
-    buffer: &mut [u32],
-    width: usize,
-    height: usize,
-    x: i32,
-    y: i32,
-    color: u32,
-    alpha: u8,
-) {
+fn blend_pixel(frame: &mut [u8], width: usize, x: i32, y: i32, color: u32, alpha: u8) {
+    let height = frame.len() / 4 / width;
     if x < 0 || y < 0 || x as usize >= width || y as usize >= height {
         return;
     }
-
-    let index = y as usize * width + x as usize;
-    let background = buffer[index];
-    let alpha = u32::from(alpha);
-    let inverse = 255 - alpha;
-    let red = (((color >> 16) & 0xff) * alpha + ((background >> 16) & 0xff) * inverse) / 255;
-    let green = (((color >> 8) & 0xff) * alpha + ((background >> 8) & 0xff) * inverse) / 255;
-    let blue = ((color & 0xff) * alpha + (background & 0xff) * inverse) / 255;
-    buffer[index] = (red << 16) | (green << 8) | blue;
+    let index = (y as usize * width + x as usize) * 4;
+    let a = u32::from(alpha);
+    let inverse = 255 - a;
+    for (offset, shift) in [(0, 16), (1, 8), (2, 0)] {
+        let foreground = (color >> shift) & 0xff;
+        let background = u32::from(frame[index + offset]);
+        frame[index + offset] = ((foreground * a + background * inverse) / 255) as u8;
+    }
 }
 
 fn rgb(color: Color, foreground: bool, bold: bool) -> u32 {
@@ -248,22 +240,10 @@ fn rgb(color: Color, foreground: bool, bold: bool) -> u32 {
                 0x5C6370, 0xE06C75, 0x98C379, 0xE5C07B, 0x61AFEF, 0xC678DD, 0x56B6C2, 0xFFFFFF,
             ];
             match index {
-                0..=15 => {
-                    ANSI[if bold && index < 8 {
-                        index as usize + 8
-                    } else {
-                        index as usize
-                    }]
-                }
+                0..=15 => ANSI[if bold && index < 8 { index as usize + 8 } else { index as usize }],
                 16..=231 => {
                     let value = index - 16;
-                    let component = |value: u8| {
-                        if value == 0 {
-                            0
-                        } else {
-                            55 + u32::from(value) * 40
-                        }
-                    };
+                    let component = |value: u8| if value == 0 { 0 } else { 55 + u32::from(value) * 40 };
                     let red = component(value / 36);
                     let green = component((value % 36) / 6);
                     let blue = component(value % 6);
@@ -278,80 +258,25 @@ fn rgb(color: Color, foreground: bool, bold: bool) -> u32 {
     }
 }
 
-fn key_to_bytes(key: Key, shift: bool, control: bool) -> Option<Vec<u8>> {
-    let (normal, shifted) = match key {
-        Key::A => ('a', 'A'),
-        Key::B => ('b', 'B'),
-        Key::C => ('c', 'C'),
-        Key::D => ('d', 'D'),
-        Key::E => ('e', 'E'),
-        Key::F => ('f', 'F'),
-        Key::G => ('g', 'G'),
-        Key::H => ('h', 'H'),
-        Key::I => ('i', 'I'),
-        Key::J => ('j', 'J'),
-        Key::K => ('k', 'K'),
-        Key::L => ('l', 'L'),
-        Key::M => ('m', 'M'),
-        Key::N => ('n', 'N'),
-        Key::O => ('o', 'O'),
-        Key::P => ('p', 'P'),
-        Key::Q => ('q', 'Q'),
-        Key::R => ('r', 'R'),
-        Key::S => ('s', 'S'),
-        Key::T => ('t', 'T'),
-        Key::U => ('u', 'U'),
-        Key::V => ('v', 'V'),
-        Key::W => ('w', 'W'),
-        Key::X => ('x', 'X'),
-        Key::Y => ('y', 'Y'),
-        Key::Z => ('z', 'Z'),
-        Key::Key0 => ('0', ')'),
-        Key::Key1 => ('1', '!'),
-        Key::Key2 => ('2', '@'),
-        Key::Key3 => ('3', '#'),
-        Key::Key4 => ('4', '$'),
-        Key::Key5 => ('5', '%'),
-        Key::Key6 => ('6', '^'),
-        Key::Key7 => ('7', '&'),
-        Key::Key8 => ('8', '*'),
-        Key::Key9 => ('9', '('),
-        Key::Space => (' ', ' '),
-        Key::Minus => ('-', '_'),
-        Key::Equal => ('=', '+'),
-        Key::LeftBracket => ('[', '{'),
-        Key::RightBracket => (']', '}'),
-        Key::Backslash => ('\\', '|'),
-        Key::Semicolon => (';', ':'),
-        Key::Apostrophe => ('\'', '"'),
-        Key::Comma => (',', '<'),
-        Key::Period => ('.', '>'),
-        Key::Slash => ('/', '?'),
-        _ => {
-            return match key {
-                Key::Enter => Some(b"\r".to_vec()),
-                Key::Backspace => Some(vec![0x7f]),
-                Key::Tab => Some(b"\t".to_vec()),
-                Key::Escape => Some(vec![0x1b]),
-                Key::Up => Some(b"\x1b[A".to_vec()),
-                Key::Down => Some(b"\x1b[B".to_vec()),
-                Key::Right => Some(b"\x1b[C".to_vec()),
-                Key::Left => Some(b"\x1b[D".to_vec()),
-                Key::Home => Some(b"\x1b[H".to_vec()),
-                Key::End => Some(b"\x1b[F".to_vec()),
-                Key::Delete => Some(b"\x1b[3~".to_vec()),
-                Key::PageUp => Some(b"\x1b[5~".to_vec()),
-                Key::PageDown => Some(b"\x1b[6~".to_vec()),
-                _ => None,
-            };
-        }
-    };
-
-    let character = if shift { shifted } else { normal };
-    let byte = if control && character.is_ascii_alphabetic() {
-        (character.to_ascii_lowercase() as u8) & 0x1f
-    } else {
-        character as u8
-    };
-    Some(vec![byte])
+fn special_key_to_bytes(key: PhysicalKey, control: bool) -> Option<Vec<u8>> {
+    let PhysicalKey::Code(code) = key else { return None };
+    match code {
+        KeyCode::Enter => Some(b"\r".to_vec()),
+        KeyCode::Backspace => Some(vec![0x7f]),
+        KeyCode::Tab => Some(b"\t".to_vec()),
+        KeyCode::Escape => Some(vec![0x1b]),
+        KeyCode::ArrowUp => Some(b"\x1b[A".to_vec()),
+        KeyCode::ArrowDown => Some(b"\x1b[B".to_vec()),
+        KeyCode::ArrowRight => Some(b"\x1b[C".to_vec()),
+        KeyCode::ArrowLeft => Some(b"\x1b[D".to_vec()),
+        KeyCode::Home => Some(b"\x1b[H".to_vec()),
+        KeyCode::End => Some(b"\x1b[F".to_vec()),
+        KeyCode::Delete => Some(b"\x1b[3~".to_vec()),
+        KeyCode::PageUp => Some(b"\x1b[5~".to_vec()),
+        KeyCode::PageDown => Some(b"\x1b[6~".to_vec()),
+        KeyCode::KeyC if control => Some(vec![0x03]),
+        KeyCode::KeyD if control => Some(vec![0x04]),
+        KeyCode::KeyZ if control => Some(vec![0x1a]),
+        _ => None,
+    }
 }
