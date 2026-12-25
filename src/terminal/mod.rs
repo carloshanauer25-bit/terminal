@@ -1,5 +1,6 @@
 mod emulator;
 mod parser;
+pub mod rio_core;
 mod screen;
 mod session;
 
