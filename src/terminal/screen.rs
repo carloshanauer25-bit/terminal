@@ -310,7 +310,7 @@ mod tests {
     #[test]
     fn line_feed_scrolls_into_bounded_scrollback() {
         let mut screen = Screen::new(4, 2, 1);
-        screen.write_text("one\ntwo\nthre\nfour");
+        screen.write_text("one\r\ntwo\r\nthre\r\nfour");
         assert_eq!(screen.scrollback_len(), 1);
         let saved = screen
             .scrollback_row(0)
@@ -370,7 +370,7 @@ mod tests {
     #[test]
     fn reverse_index_inserts_blank_top_row() {
         let mut screen = Screen::new(4, 2, 0);
-        screen.write_text("top\nbot");
+        screen.write_text("top\r\nbot");
         screen.set_cursor_position(0, 0);
         screen.reverse_index();
         assert_eq!(line(&screen, 0), "    ");
