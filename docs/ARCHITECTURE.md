@@ -24,7 +24,7 @@ The terminal is being developed as a traditional terminal emulator first. It is 
 
 The screen model supports basic text placement, cursor movement, cell styles, resizing, wrapping, erasing, scrolling, and bounded scrollback.
 
-The PTY/session layer uses `portable-pty` to launch a shell, forward input, stream output through a channel, report child exit, and propagate terminal resizes. PTY output is read on a dedicated thread; the UI/event loop remains responsible for feeding received bytes into the VT parser and screen model.
+The PTY/session layer uses `portable-pty` to launch a shell, forward input, stream output through a channel, report child exit, and propagate terminal resizes. A headless Terminal orchestration type now connects the PTY, incremental VT parser, and screen model. Its non-blocking process_output method drains available PTY bytes and applies them to the screen; callers can send input, resize, inspect the screen, and poll child exit.
 
 The VT parser uses the `vte` crate for incremental escape-sequence parsing. It currently handles common cursor movement, line/display erasing, scrolling, save/restore cursor, basic SGR attributes, indexed colors, and 24-bit RGB colors.
 
