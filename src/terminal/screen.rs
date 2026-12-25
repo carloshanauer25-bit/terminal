@@ -57,6 +57,8 @@ struct ScreenBuffer {
     cursor: Cursor,
     current_style: Style,
     wrap_pending: bool,
+    scroll_top: usize,
+    scroll_bottom: usize,
 }
 
 /// A fixed-size visible screen with bounded scrollback.
@@ -87,6 +89,8 @@ impl Screen {
             cursor: Cursor::default(),
             current_style: Style::default(),
             wrap_pending: false,
+            scroll_top: 0,
+            scroll_bottom: height - 1,
             primary: None,
             cursor_visible: true,
         }
@@ -135,6 +139,8 @@ impl Screen {
             cursor: std::mem::take(&mut self.cursor),
             current_style: std::mem::take(&mut self.current_style),
             wrap_pending: std::mem::take(&mut self.wrap_pending),
+            scroll_top: std::mem::replace(&mut self.scroll_top, 0),
+            scroll_bottom: std::mem::replace(&mut self.scroll_bottom, self.height - 1),
         };
         self.primary = Some(primary);
     }
@@ -149,6 +155,44 @@ impl Screen {
         self.cursor = primary.cursor;
         self.current_style = primary.current_style;
         self.wrap_pending = primary.wrap_pending;
+        self.scroll_top = primary.scroll_top;
+        self.scroll_bottom = primary.scroll_bottom;
+    }
+
+    /// Set the inclusive scrolling region using zero-based row positions.
+    pub fn set_scroll_region(&mut self, top: usize, bottom: usize) -> bool {
+        if top >= bottom || bottom >= self.height {
+            return false;
+        }
+        self.scroll_top = top;
+        self.scroll_bottom = bottom;
+        self.set_cursor_position(0, top);
+        true
+    }
+
+    pub fn scroll_region_up(&mut self, count: usize) {
+        let record_scrollback = self.scroll_top == 0 && self.scroll_bottom + 1 == self.height;
+        for _ in 0..count.min(self.scroll_bottom - self.scroll_top + 1) {
+            let removed = self.rows.remove(self.scroll_top);
+            if record_scrollback && self.scrollback_limit > 0 {
+                self.scrollback.push_back(removed);
+                while self.scrollback.len() > self.scrollback_limit {
+                    self.scrollback.pop_front();
+                }
+            }
+            self.rows
+                .insert(self.scroll_bottom, vec![Cell::blank(); self.width]);
+        }
+        self.wrap_pending = false;
+    }
+
+    pub fn scroll_region_down(&mut self, count: usize) {
+        for _ in 0..count.min(self.scroll_bottom - self.scroll_top + 1) {
+            self.rows.remove(self.scroll_bottom);
+            self.rows
+                .insert(self.scroll_top, vec![Cell::blank(); self.width]);
+        }
+        self.wrap_pending = false;
     }
 
     pub fn scrollback_len(&self) -> usize {
@@ -204,7 +248,9 @@ impl Screen {
 
     pub fn line_feed(&mut self) {
         self.wrap_pending = false;
-        if self.cursor.row + 1 < self.height {
+        if self.cursor.row == self.scroll_bottom {
+            self.scroll_region_up(1);
+        } else if self.cursor.row + 1 < self.height {
             self.cursor.row += 1;
         } else {
             self.scroll_up(1);
@@ -213,7 +259,9 @@ impl Screen {
 
     pub fn reverse_index(&mut self) {
         self.wrap_pending = false;
-        if self.cursor.row > 0 {
+        if self.cursor.row == self.scroll_top {
+            self.scroll_region_down(1);
+        } else if self.cursor.row > 0 {
             self.cursor.row -= 1;
         } else {
             self.scroll_down(1);
@@ -221,25 +269,23 @@ impl Screen {
     }
 
     pub fn scroll_up(&mut self, count: usize) {
-        for _ in 0..count.min(self.height) {
-            let removed = self.rows.remove(0);
-            if self.scrollback_limit > 0 {
-                self.scrollback.push_back(removed);
-                while self.scrollback.len() > self.scrollback_limit {
-                    self.scrollback.pop_front();
-                }
-            }
-            self.rows.push(vec![Cell::blank(); self.width]);
-        }
-        self.wrap_pending = false;
+        let top = self.scroll_top;
+        let bottom = self.scroll_bottom;
+        self.scroll_top = 0;
+        self.scroll_bottom = self.height - 1;
+        self.scroll_region_up(count);
+        self.scroll_top = top;
+        self.scroll_bottom = bottom;
     }
 
     pub fn scroll_down(&mut self, count: usize) {
-        for _ in 0..count.min(self.height) {
-            self.rows.pop();
-            self.rows.insert(0, vec![Cell::blank(); self.width]);
-        }
-        self.wrap_pending = false;
+        let top = self.scroll_top;
+        let bottom = self.scroll_bottom;
+        self.scroll_top = 0;
+        self.scroll_bottom = self.height - 1;
+        self.scroll_region_down(count);
+        self.scroll_top = top;
+        self.scroll_bottom = bottom;
     }
 
     pub fn erase_in_line(&mut self, mode: u16) {
@@ -309,6 +355,8 @@ impl Screen {
         self.leave_alternate_screen();
         self.clear();
         self.scrollback.clear();
+        self.scroll_top = 0;
+        self.scroll_bottom = self.height - 1;
         self.cursor_visible = true;
     }
 
@@ -322,6 +370,7 @@ impl Screen {
         resize_scrollback(&mut self.scrollback, width);
         self.cursor.column = self.cursor.column.min(width - 1);
         self.cursor.row = self.cursor.row.min(height - 1);
+        clamp_scroll_region(&mut self.scroll_top, &mut self.scroll_bottom, height);
         self.wrap_pending = false;
 
         if let Some(primary) = &mut self.primary {
@@ -329,6 +378,7 @@ impl Screen {
             resize_scrollback(&mut primary.scrollback, width);
             primary.cursor.column = primary.cursor.column.min(width - 1);
             primary.cursor.row = primary.cursor.row.min(height - 1);
+            clamp_scroll_region(&mut primary.scroll_top, &mut primary.scroll_bottom, height);
             primary.wrap_pending = false;
         }
     }
@@ -347,6 +397,15 @@ impl Screen {
         } else {
             self.cursor.column += 1;
         }
+    }
+}
+
+fn clamp_scroll_region(top: &mut usize, bottom: &mut usize, height: usize) {
+    *top = (*top).min(height - 1);
+    *bottom = (*bottom).min(height - 1);
+    if *top >= *bottom {
+        *top = 0;
+        *bottom = height - 1;
     }
 }
 
@@ -431,6 +490,35 @@ mod tests {
         assert_eq!(screen.scrollback_len(), 0);
         assert_eq!(line(&screen, 0), "    ");
         assert!(screen.cursor_visible());
+    }
+
+    #[test]
+    fn line_feed_scrolls_only_inside_the_active_region() {
+        let mut screen = Screen::new(4, 4, 10);
+        screen.write_text("1111\\r\\n2222\\r\\n3333\\r\\n4444");
+        assert!(screen.set_scroll_region(1, 2));
+        screen.set_cursor_position(0, 2);
+        screen.line_feed();
+
+        assert_eq!(line(&screen, 0), "1111");
+        assert_eq!(line(&screen, 1), "3333");
+        assert_eq!(line(&screen, 2), "    ");
+        assert_eq!(line(&screen, 3), "4444");
+        assert_eq!(screen.scrollback_len(), 0);
+    }
+
+    #[test]
+    fn reverse_index_scrolls_only_inside_the_active_region() {
+        let mut screen = Screen::new(4, 4, 10);
+        screen.write_text("1111\\r\\n2222\\r\\n3333\\r\\n4444");
+        assert!(screen.set_scroll_region(1, 2));
+        screen.set_cursor_position(0, 1);
+        screen.reverse_index();
+
+        assert_eq!(line(&screen, 0), "1111");
+        assert_eq!(line(&screen, 1), "    ");
+        assert_eq!(line(&screen, 2), "2222");
+        assert_eq!(line(&screen, 3), "4444");
     }
 
     #[test]
