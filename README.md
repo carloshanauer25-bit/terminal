@@ -2,13 +2,13 @@
 
 A native terminal emulator written in Rust.
 
-The goal is a traditional, everyday terminal emulator with its own terminal model and rendering engine. Linux is the first target. The project will prioritize shell and terminal-application compatibility before advanced graphics features.
+The goal is a traditional, everyday terminal emulator with its own terminal model and rendering engine. Linux is the first target. The project prioritizes shell and terminal-application compatibility before advanced graphics features.
 
 ## Project status
 
-<em>Early development — not usable as a terminal emulator yet.</em>
+**Early development — not yet usable as a daily terminal.**
 
-The first commit establishes a renderer-independent screen model with basic text placement, cursor movement, cell styles, resizing, wrapping, and bounded scrollback. It does not yet open a window, launch a shell, or parse ANSI/VT escape sequences.
+The repository currently contains a renderer-independent screen model, bounded scrollback, basic cell styling, and an incremental VT parser for common cursor, erase, scroll, and SGR sequences. GitHub Actions CI and a Rust Codespaces dev-container configuration are included.
 
 See [the architecture and milestone plan](docs/ARCHITECTURE.md).
 
@@ -18,7 +18,7 @@ Requirements:
 - Rust stable (edition 2024)
 - Cargo
 
-Run the current core tests:
+Run the checks:
 
 ```sh
 cargo fmt --all -- --check
@@ -26,11 +26,9 @@ cargo check --all-targets
 cargo test --all-targets
 ```
 
-A Codespaces/dev-container configuration and GitHub Actions CI workflow are included.
-
 ## Direction
 
-The implementation is intentionally separated into a terminal model, VT parser, PTY/session layer, native window/input layer, and renderer. Advanced compatibility such as full Unicode width handling and the Kitty graphics protocol comes after the basic interactive terminal works.
+The implementation is separated into a terminal model, VT parser, PTY/session layer, native window/input layer, and renderer. Advanced compatibility such as full Unicode width handling and the Kitty graphics protocol comes after a basic interactive terminal works.
 
 ## License
 
