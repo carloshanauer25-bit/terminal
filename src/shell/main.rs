@@ -1,6 +1,7 @@
 use std::collections::BTreeSet;
 use std::env;
 use std::error::Error;
+use std::fs::{File, OpenOptions};
 use std::fmt::Display;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -150,17 +151,70 @@ enum ShellAction {
     Exit,
 }
 
+#[derive(Default)]
+struct CommandSpec {
+    arguments: Vec<String>,
+    stdin: Option<String>,
+    stdout: Option<Redirection>,
+    stderr: Option<Redirection>,
+}
+
+struct Redirection {
+    path: String,
+    append: bool,
+}
+
 fn execute(line: &str, previous_directory: &mut PathBuf) -> Result<ShellAction, Box<dyn Error>> {
-    let Some(arguments) = shlex::split(line) else {
-        eprintln!("{} unmatched quote", "parse error:".red().bold());
-        return Ok(ShellAction::Continue);
+    let pipelines = match parse_shell_line(line) {
+        Ok(pipelines) => pipelines,
+        Err(error) => {
+            eprintln!("{} {error}", "parse error:".red().bold());
+            return Ok(ShellAction::Continue);
+        }
     };
-    if arguments.is_empty() {
-        return Ok(ShellAction::Continue);
+
+    for pipeline in pipelines {
+        if pipeline.len() == 1 {
+            let command = &pipeline[0];
+            if command.stdin.is_none() && command.stdout.is_none() && command.stderr.is_none() {
+                if let Some(action) = execute_builtin(&command.arguments, previous_directory)? {
+                    if matches!(action, ShellAction::Exit) {
+                        return Ok(action);
+                    }
+                    continue;
+                }
+            }
+        }
+
+        if pipeline
+            .iter()
+            .any(|command| command.arguments.first().is_some_and(|name| is_builtin(name)))
+        {
+            eprintln!(
+                "{} built-ins currently run as standalone commands",
+                "shell:".yellow().bold()
+            );
+            continue;
+        }
+
+        if let Err(error) = run_pipeline(&pipeline) {
+            eprintln!("{} {error}", "command failed:".red().bold());
+        }
     }
 
-    match arguments[0].as_str() {
-        "exit" | "quit" => return Ok(ShellAction::Exit),
+    Ok(ShellAction::Continue)
+}
+
+fn execute_builtin(
+    arguments: &[String],
+    previous_directory: &mut PathBuf,
+) -> Result<Option<ShellAction>, Box<dyn Error>> {
+    let Some(command) = arguments.first().map(String::as_str) else {
+        return Ok(None);
+    };
+
+    match command {
+        "exit" | "quit" => return Ok(Some(ShellAction::Exit)),
         "cd" => {
             let target = arguments.get(1).map(String::as_str).unwrap_or("~");
             let destination = expand_home(target);
@@ -183,20 +237,10 @@ fn execute(line: &str, previous_directory: &mut PathBuf) -> Result<ShellAction, 
                 },
                 Err(error) => eprintln!("{} {error}", "cd:".red().bold()),
             }
-            return Ok(ShellAction::Continue);
         }
-        "pwd" => {
-            println!("{}", env::current_dir()?.display());
-            return Ok(ShellAction::Continue);
-        }
-        "clear" => {
-            print!("\x1b[2J\x1b[H");
-            return Ok(ShellAction::Continue);
-        }
-        "help" => {
-            print_help();
-            return Ok(ShellAction::Continue);
-        }
+        "pwd" => println!("{}", env::current_dir()?.display()),
+        "clear" => print!("\\x1b[2J\\x1b[H"),
+        "help" => print_help(),
         "export" => {
             if let Some((name, value)) = arguments.get(1).and_then(|arg| arg.split_once('=')) {
                 if valid_variable_name(name) {
@@ -208,34 +252,254 @@ fn execute(line: &str, previous_directory: &mut PathBuf) -> Result<ShellAction, 
             } else {
                 eprintln!("usage: export NAME=value");
             }
-            return Ok(ShellAction::Continue);
         }
-        _ => {}
+        _ => return Ok(None),
     }
 
-    let mut command = Command::new(&arguments[0]);
-    command
-        .args(&arguments[1..])
-        .stdin(Stdio::inherit())
-        .stdout(Stdio::inherit())
-        .stderr(Stdio::inherit());
-    match command.status() {
-        Ok(status) if !status.success() => {
+    Ok(Some(ShellAction::Continue))
+}
+
+fn is_builtin(name: &str) -> bool {
+    matches!(name, "cd" | "pwd" | "clear" | "export" | "help" | "exit" | "quit")
+}
+
+fn parse_shell_line(line: &str) -> Result<Vec<Vec<CommandSpec>>, String> {
+    let normalized = separate_operators(line);
+    let tokens = shlex::split(&normalized).ok_or_else(|| "unmatched quote".to_owned())?;
+    if tokens.is_empty() {
+        return Ok(Vec::new());
+    }
+
+    let mut pipelines = Vec::new();
+    let mut pipeline = Vec::new();
+    let mut command = CommandSpec::default();
+    let mut index = 0;
+
+    while index < tokens.len() {
+        let token = tokens[index].as_str();
+        match token {
+            "|" | ";" => {
+                if command.arguments.is_empty() {
+                    return Err("expected a command before the operator".to_owned());
+                }
+                pipeline.push(std::mem::take(&mut command));
+                if token == ";" {
+                    pipelines.push(std::mem::take(&mut pipeline));
+                }
+            }
+            ">" | ">>" | "<" | "2>" | "2>>" => {
+                index += 1;
+                let Some(path) = tokens.get(index) else {
+                    return Err(format!("expected a file after {token}"));
+                };
+                if is_shell_operator(path) {
+                    return Err(format!("expected a file after {token}"));
+                }
+                match token {
+                    "<" => {
+                        if command.stdin.replace(path.clone()).is_some() {
+                            return Err("duplicate input redirection".to_owned());
+                        }
+                    }
+                    ">" | ">>" => {
+                        if command
+                            .stdout
+                            .replace(Redirection {
+                                path: path.clone(),
+                                append: token == ">>",
+                            })
+                            .is_some()
+                        {
+                            return Err("duplicate output redirection".to_owned());
+                        }
+                    }
+                    "2>" | "2>>" => {
+                        if command
+                            .stderr
+                            .replace(Redirection {
+                                path: path.clone(),
+                                append: token == "2>>",
+                            })
+                            .is_some()
+                        {
+                            return Err("duplicate error redirection".to_owned());
+                        }
+                    }
+                    _ => unreachable!(),
+                }
+            }
+            _ => command.arguments.push(token.to_owned()),
+        }
+        index += 1;
+    }
+
+    if command.arguments.is_empty() {
+        if !pipeline.is_empty() {
+            return Err("expected a command after the pipe".to_owned());
+        }
+        if !pipelines.is_empty() {
+            return Ok(pipelines);
+        }
+        return Err("expected a command".to_owned());
+    }
+    pipeline.push(command);
+    pipelines.push(pipeline);
+    Ok(pipelines)
+}
+
+fn is_shell_operator(token: &str) -> bool {
+    matches!(token, "|" | ";" | ">" | ">>" | "<" | "2>" | "2>>")
+}
+
+fn separate_operators(line: &str) -> String {
+    let characters = line.chars().collect::<Vec<_>>();
+    let mut output = String::with_capacity(line.len() + 8);
+    let mut quote = None;
+    let mut index = 0;
+
+    while index < characters.len() {
+        let character = characters[index];
+        if let Some(active_quote) = quote {
+            output.push(character);
+            if character == active_quote {
+                quote = None;
+            } else if character == '\\\\' && active_quote == '"' {
+                index += 1;
+                if let Some(next) = characters.get(index) {
+                    output.push(*next);
+                }
+            }
+            index += 1;
+            continue;
+        }
+
+        if character == '\\\\' {
+            output.push(character);
+            index += 1;
+            if let Some(next) = characters.get(index) {
+                output.push(*next);
+            }
+            index += 1;
+            continue;
+        }
+        if character == '"' || character == '\\'' {
+            quote = Some(character);
+            output.push(character);
+            index += 1;
+            continue;
+        }
+
+        if character == '2'
+            && (index == 0 || characters[index - 1].is_whitespace())
+            && characters.get(index + 1) == Some(&'>')
+        {
+            output.push_str(" 2>");
+            index += 2;
+            if characters.get(index) == Some(&'>') {
+                output.push('>');
+                index += 1;
+            }
+            output.push(' ');
+            continue;
+        }
+
+        if matches!(character, '|' | '>' | '<' | ';') {
+            output.push(' ');
+            output.push(character);
+            index += 1;
+            if character == '>' && characters.get(index) == Some(&'>') {
+                output.push('>');
+                index += 1;
+            }
+            output.push(' ');
+            continue;
+        }
+
+        output.push(character);
+        index += 1;
+    }
+
+    output
+}
+
+fn run_pipeline(pipeline: &[CommandSpec]) -> Result<(), Box<dyn Error>> {
+    for (index, command) in pipeline.iter().enumerate() {
+        if command.arguments.is_empty() {
+            return Err("empty command in pipeline".into());
+        }
+        if index > 0 && command.stdin.is_some() {
+            return Err("input redirection is only supported on the first pipeline command".into());
+        }
+        if index + 1 < pipeline.len() && command.stdout.is_some() {
+            return Err("output redirection is only supported on the last pipeline command".into());
+        }
+    }
+
+    let mut children = Vec::new();
+    let mut previous_stdout: Option<Stdio> = None;
+    for (index, specification) in pipeline.iter().enumerate() {
+        let mut command = Command::new(&specification.arguments[0]);
+        command.args(&specification.arguments[1..]);
+
+        let stdin = if let Some(path) = &specification.stdin {
+            Stdio::from(File::open(path)?)
+        } else if let Some(stdout) = previous_stdout.take() {
+            stdout
+        } else {
+            Stdio::inherit()
+        };
+        command.stdin(stdin);
+
+        let stdout = if let Some(redirection) = &specification.stdout {
+            Stdio::from(open_output(redirection)?)
+        } else if index + 1 < pipeline.len() {
+            Stdio::piped()
+        } else {
+            Stdio::inherit()
+        };
+        command.stdout(stdout);
+
+        let stderr = if let Some(redirection) = &specification.stderr {
+            Stdio::from(open_output(redirection)?)
+        } else {
+            Stdio::inherit()
+        };
+        command.stderr(stderr);
+
+        let mut child = match command.spawn() {
+            Ok(child) => child,
+            Err(error) => {
+                for running in &mut children {
+                    let _ = running.kill();
+                    let _ = running.wait();
+                }
+                return Err(Box::new(error));
+            }
+        };
+        previous_stdout = child.stdout.take().map(Stdio::from);
+        children.push(child);
+    }
+
+    for child in &mut children {
+        let status = child.wait()?;
+        if !status.success() {
             if let Some(code) = status.code() {
-                eprintln!(
-                    "{} process exited with status {code}",
-                    "notice:".yellow().bold()
-                );
+                eprintln!("{} process exited with status {code}", "notice:".yellow().bold());
             }
         }
-        Ok(_) => {}
-        Err(error) => eprintln!(
-            "{} {}: {error}",
-            "command not found:".red().bold(),
-            arguments[0]
-        ),
     }
-    Ok(ShellAction::Continue)
+    Ok(())
+}
+
+fn open_output(redirection: &Redirection) -> std::io::Result<File> {
+    if redirection.append {
+        OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&redirection.path)
+    } else {
+        File::create(&redirection.path)
+    }
 }
 
 fn build_prompt() -> String {
