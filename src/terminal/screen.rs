@@ -6,7 +6,7 @@ pub enum Color {
     #[default]
     Default,
     Indexed(u8),
-    Rgb { r: u8, g: u8, b: u8 },
+    Rgb {\n        r: u8,\n        g: u8,\n        b: u8,\n    },
 }
 
 /// Text attributes stored with each cell.
@@ -75,11 +75,25 @@ impl Screen {
         }
     }
 
-    pub fn width(&self) -> usize { self.width }
-    pub fn height(&self) -> usize { self.height }
-    pub fn cursor(&self) -> Cursor { self.cursor }
-    pub fn style(&self) -> Style { self.current_style }
-    pub fn scrollback_len(&self) -> usize { self.scrollback.len() }
+    pub fn width(&self) -> usize {
+        self.width
+    }
+
+    pub fn height(&self) -> usize {
+        self.height
+    }
+
+    pub fn cursor(&self) -> Cursor {
+        self.cursor
+    }
+
+    pub fn style(&self) -> Style {
+        self.current_style
+    }
+
+    pub fn scrollback_len(&self) -> usize {
+        self.scrollback.len()
+    }
 
     pub fn row(&self, row: usize) -> Option<&[Cell]> {
         self.rows.get(row).map(Vec::as_slice)
@@ -267,7 +281,12 @@ mod tests {
     use super::*;
 
     fn line(screen: &Screen, row: usize) -> String {
-        screen.row(row).unwrap().iter().map(|cell| cell.character).collect()
+        screen
+            .row(row)
+            .unwrap()
+            .iter()
+            .map(|cell| cell.character)
+            .collect()
     }
 
     #[test]
@@ -293,7 +312,12 @@ mod tests {
         let mut screen = Screen::new(4, 2, 1);
         screen.write_text("one\ntwo\nthre\nfour");
         assert_eq!(screen.scrollback_len(), 1);
-        let saved = screen.scrollback_row(0).unwrap().iter().map(|cell| cell.character).collect::<String>();
+        let saved = screen
+            .scrollback_row(0)
+            .unwrap()
+            .iter()
+            .map(|cell| cell.character)
+            .collect::<String>();
         assert_eq!(saved, "two ");
         assert_eq!(line(&screen, 0), "thre");
         assert_eq!(line(&screen, 1), "four");
@@ -321,7 +345,11 @@ mod tests {
     fn style_is_copied_to_written_cells() {
         let mut screen = Screen::new(4, 1, 0);
         let style = Style {
-            foreground: Color::Rgb { r: 20, g: 40, b: 60 },
+            foreground: Color::Rgb {
+                r: 20,
+                g: 40,
+                b: 60,
+            },
             bold: true,
             ..Style::default()
         };
