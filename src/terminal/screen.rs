@@ -423,6 +423,7 @@ impl Screen {
                 for row in &mut self.rows {
                     row.fill(Cell::blank());
                 }
+                self.scrollback_offset = 0;
             }
             3 => {
                 self.scrollback.clear();
