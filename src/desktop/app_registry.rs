@@ -186,19 +186,18 @@ impl AppRegistry {
     }
 
     pub fn poll_processes(&mut self) {
-        let mut finished = Vec::new();
+        let mut finished: Vec<(usize, String, ExitCode)> = Vec::new();
         for (index, process) in self.processes.iter_mut().enumerate() {
             match process.child.try_wait() {
-                Ok(Some(status)) => finished.push((index, process.app_id.clone(), status.code())),
+                Ok(Some(status)) => finished.push((index, process.app_id.clone(), ExitCode::Exited(status.code()))),
                 Ok(None) => {}
-                Err(error) => finished.push((index, process.app_id.clone(), None_with_error(error))),
+                Err(error) => finished.push((index, process.app_id.clone(), ExitCode::Error(error.to_string()))),
             }
         }
         for (index, app_id, code) in finished.into_iter().rev() {
             self.processes.remove(index);
             match code {
-                ExitCode::Code(code) => { self.statuses.insert(app_id, AppStatus::Exited { code: Some(code) }); }
-                ExitCode::Unknown => { self.statuses.insert(app_id, AppStatus::Exited { code: None }); }
+                ExitCode::Exited(code) => { self.statuses.insert(app_id, AppStatus::Exited { code }); }
                 ExitCode::Error(message) => { self.statuses.insert(app_id, AppStatus::Failed(message)); }
             }
         }
@@ -226,13 +225,8 @@ impl AppRegistry {
 }
 
 enum ExitCode {
-    Code(i32),
-    Unknown,
+    Exited(Option<i32>),
     Error(String),
-}
-
-fn None_with_error(error: std::io::Error) -> ExitCode {
-    ExitCode::Error(error.to_string())
 }
 
 fn config_directory() -> Option<PathBuf> {
