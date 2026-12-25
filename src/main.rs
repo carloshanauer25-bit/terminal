@@ -125,11 +125,11 @@ fn main() -> Result<(), Box<dyn Error>> {
                 }
             }
             WindowEvent::MouseWheel { delta, .. } => {
+                let amount = match delta {
+                    MouseScrollDelta::LineDelta(_, y) => y as f64,
+                    MouseScrollDelta::PixelDelta(position) => position.y / CELL_HEIGHT as f64,
+                };
                 if terminal.screen().mouse_tracking() != MouseTracking::Disabled {
-                    let amount = match delta {
-                        MouseScrollDelta::LineDelta(_, y) => y as f64,
-                        MouseScrollDelta::PixelDelta(position) => position.y,
-                    };
                     if amount != 0.0 {
                         let button = if amount > 0.0 { 65 } else { 64 };
                         let (column, row) = mouse_cell(mouse_position, terminal.screen());
@@ -137,7 +137,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                             mouse_report(terminal.screen().sgr_mouse(), button, column, row, false);
                         let _ = terminal.write_input(&report);
                     }
-                } else {
+                } else if amount != 0.0 {
                     let steps = amount.abs().ceil().max(1.0) as isize;
                     let _ = terminal.scroll_view_by(if amount > 0.0 { steps } else { -steps });
                 }
