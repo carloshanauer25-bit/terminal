@@ -391,9 +391,7 @@ where
                 continue;
             }
             if active_quote == '"' && character == '$' {
-                if let Some((value, next_index)) =
-                    expand_variable(&characters, index, &mut lookup)
-                {
+                if let Some((value, next_index)) = expand_variable(&characters, index, &mut lookup) {
                     current.push_str(&value);
                     started = true;
                     index = next_index;
@@ -451,9 +449,7 @@ where
         if character == '~' && !started {
             let at_word_end = match characters.get(index + 1) {
                 None => true,
-                Some(next) => {
-                    next.is_whitespace() || matches!(next, '/' | '|' | ';' | '<' | '>')
-                }
+                Some(next) => next.is_whitespace() || matches!(next, '/' | '|' | ';' | '<' | '>'),
             };
             if at_word_end {
                 if let Some(home) = lookup("HOME") {
@@ -505,11 +501,7 @@ where
     Ok(tokens)
 }
 
-fn expand_variable<F>(
-    characters: &[char],
-    start: usize,
-    lookup: &mut F,
-) -> Option<(String, usize)>
+fn expand_variable<F>(characters: &[char], start: usize, lookup: &mut F) -> Option<(String, usize)>
 where
     F: FnMut(&str) -> Option<String>,
 {
@@ -536,7 +528,6 @@ where
     let name = characters[start + 1..end].iter().collect::<String>();
     Some((lookup(&name).unwrap_or_default(), end))
 }
-
 
 fn run_pipeline(pipeline: &[CommandSpec]) -> Result<(), Box<dyn Error>> {
     for (index, command) in pipeline.iter().enumerate() {
