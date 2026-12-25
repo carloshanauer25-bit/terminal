@@ -3,6 +3,7 @@ use std::env;
 use std::error::Error;
 use std::fmt::Display;
 use std::fs::{File, OpenOptions};
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
@@ -173,7 +174,21 @@ fn execute(line: &str, previous_directory: &mut PathBuf) -> Result<ShellAction, 
         }
     };
 
-    for pipeline in pipelines {
+    for mut pipeline in pipelines {
+        for command in &mut pipeline {
+            if let Some(name) = command.arguments.first_mut() {
+                if let Some(corrected) = common_typo_correction(name) {
+                    eprintln!(
+                        "{} corrected '{}' to '{}'",
+                        "oursh:".bright_black(),
+                        name.yellow(),
+                        corrected.green().bold()
+                    );
+                    *name = corrected.to_owned();
+                }
+            }
+        }
+
         if pipeline.len() == 1 {
             let command = &pipeline[0];
             if command.stdin.is_none() && command.stdout.is_none() && command.stderr.is_none() {
@@ -196,6 +211,31 @@ fn execute(line: &str, previous_directory: &mut PathBuf) -> Result<ShellAction, 
                 "{} built-ins currently run as standalone commands",
                 "shell:".yellow().bold()
             );
+            continue;
+        }
+
+        if let Some((command, suggestion)) = pipeline.iter().find_map(|specification| {
+            let name = specification.arguments.first()?;
+            if command_exists(name) {
+                None
+            } else {
+                Some((name.clone(), suggest_command(name)))
+            }
+        }) {
+            if let Some(suggestion) = suggestion {
+                eprintln!(
+                    "{} command '{}' was not found. Did you mean '{}'?",
+                    "oursh:".red().bold(),
+                    command,
+                    suggestion.green().bold()
+                );
+            } else {
+                eprintln!(
+                    "{} command '{}' was not found",
+                    "oursh:".red().bold(),
+                    command
+                );
+            }
             continue;
         }
 
@@ -241,7 +281,10 @@ fn execute_builtin(
             }
         }
         "pwd" => println!("{}", env::current_dir()?.display()),
-        "clear" => print!("\\x1b[2J\\x1b[H"),
+        "clear" => {
+            print!("\x1b[2J\x1b[H");
+            let _ = std::io::stdout().flush();
+        }
         "help" => print_help(),
         "export" => {
             if let Some((name, value)) = arguments.get(1).and_then(|arg| arg.split_once('=')) {
@@ -266,6 +309,63 @@ fn is_builtin(name: &str) -> bool {
         name,
         "cd" | "pwd" | "clear" | "export" | "help" | "exit" | "quit"
     )
+}
+
+/// Correct only well-known, unambiguous keyboard transpositions/typos.
+/// Unknown commands are suggested rather than silently rewritten.
+fn common_typo_correction(command: &str) -> Option<&'static str> {
+    match command {
+        "sl" => Some("ls"),
+        "gti" => Some("git"),
+        "claer" => Some("clear"),
+        "gerp" | "grpe" => Some("grep"),
+        "mroe" => Some("more"),
+        "mkdri" => Some("mkdir"),
+        "pyhton" => Some("python"),
+        "pritnf" => Some("printf"),
+        "tuch" => Some("touch"),
+        _ => None,
+    }
+}
+
+fn command_exists(command: &str) -> bool {
+    let path = Path::new(command);
+    if path.components().count() > 1 {
+        return path.is_file();
+    }
+    env::var_os("PATH")
+        .into_iter()
+        .flat_map(|paths| env::split_paths(&paths).collect::<Vec<_>>())
+        .any(|directory| directory.join(command).is_file())
+}
+
+fn suggest_command(command: &str) -> Option<String> {
+    let mut matches = available_commands()
+        .into_iter()
+        .map(|candidate| (edit_distance(command, &candidate), candidate))
+        .filter(|(distance, _)| *distance <= 2)
+        .collect::<Vec<_>>();
+    matches.sort_by(|left, right| left.0.cmp(&right.0).then_with(|| left.1.cmp(&right.1)));
+    let best = matches.first()?;
+    if matches.get(1).is_some_and(|next| next.0 == best.0) {
+        return None;
+    }
+    Some(best.1.clone())
+}
+
+fn edit_distance(left: &str, right: &str) -> usize {
+    let right = right.chars().collect::<Vec<_>>();
+    let mut previous = (0..=right.len()).collect::<Vec<_>>();
+    for (row, left_char) in left.chars().enumerate() {
+        let mut current = vec![row + 1; right.len() + 1];
+        for (column, right_char) in right.iter().enumerate() {
+            current[column + 1] = (previous[column + 1] + 1)
+                .min(current[column] + 1)
+                .min(previous[column] + usize::from(left_char != *right_char));
+        }
+        previous = current;
+    }
+    previous[right.len()]
 }
 
 fn parse_shell_line(line: &str) -> Result<Vec<Vec<CommandSpec>>, String> {

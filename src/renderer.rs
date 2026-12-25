@@ -257,7 +257,7 @@ impl GpuGlyphRenderer {
         let solid_uv = [white_uv, white_uv, white_uv, white_uv];
 
         for row in 0..screen.height() {
-            let Some(cells) = screen.row(row) else {
+            let Some(cells) = screen.display_row(row) else {
                 continue;
             };
             for (column, cell) in cells.iter().enumerate() {
@@ -332,7 +332,7 @@ impl GpuGlyphRenderer {
             }
         }
 
-        if screen.cursor_visible() {
+        if screen.cursor_visible() && screen.scrollback_offset() == 0 {
             let cursor = screen.cursor();
             if cursor.column < screen.width() && cursor.row < screen.height() {
                 let x = cursor.column as f32 * CELL_WIDTH as f32;

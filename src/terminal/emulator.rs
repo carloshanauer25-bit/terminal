@@ -79,6 +79,14 @@ impl Terminal {
         &self.screen
     }
 
+    pub fn scroll_view_by(&mut self, amount: isize) -> bool {
+        self.screen.scroll_view_by(amount)
+    }
+
+    pub fn focus_reporting(&self) -> bool {
+        self.screen.focus_reporting()
+    }
+
     pub fn process_id(&self) -> Option<u32> {
         self.session.process_id()
     }

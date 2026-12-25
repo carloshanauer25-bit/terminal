@@ -99,6 +99,8 @@ pub struct Screen {
     cursor_visible: bool,
     mouse_tracking: MouseTracking,
     sgr_mouse: bool,
+    focus_reporting: bool,
+    scrollback_offset: usize,
 }
 
 impl Screen {
@@ -120,6 +122,8 @@ impl Screen {
             cursor_visible: true,
             mouse_tracking: MouseTracking::Disabled,
             sgr_mouse: false,
+            focus_reporting: false,
+            scrollback_offset: 0,
         }
     }
 
@@ -165,6 +169,54 @@ impl Screen {
         self.sgr_mouse = enabled;
     }
 
+    pub fn focus_reporting(&self) -> bool {
+        self.focus_reporting
+    }
+
+    pub fn set_focus_reporting(&mut self, enabled: bool) {
+        self.focus_reporting = enabled;
+    }
+
+    /// Scroll the user's viewport through primary-screen history. Positive
+    /// values move upward into history; negative values return toward live output.
+    pub fn scroll_view_by(&mut self, amount: isize) -> bool {
+        if self.primary.is_some() || amount == 0 {
+            return false;
+        }
+        let previous = self.scrollback_offset;
+        if amount > 0 {
+            self.scrollback_offset = self
+                .scrollback_offset
+                .saturating_add(amount as usize)
+                .min(self.scrollback.len());
+        } else {
+            self.scrollback_offset = self.scrollback_offset.saturating_sub(amount.unsigned_abs());
+        }
+        previous != self.scrollback_offset
+    }
+
+    pub fn scrollback_offset(&self) -> usize {
+        self.scrollback_offset
+    }
+
+    /// Row used for presentation, including the scrollback viewport.
+    pub fn display_row(&self, row: usize) -> Option<&[Cell]> {
+        if row >= self.height {
+            return None;
+        }
+        if self.scrollback_offset == 0 {
+            return self.row(row);
+        }
+        let total_rows = self.scrollback.len() + self.height;
+        let first_visible = total_rows.saturating_sub(self.height + self.scrollback_offset);
+        let index = first_visible + row;
+        if index < self.scrollback.len() {
+            self.scrollback_row(index)
+        } else {
+            self.row(index - self.scrollback.len())
+        }
+    }
+
     pub fn set_cursor_visible(&mut self, visible: bool) {
         self.cursor_visible = visible;
     }
@@ -178,6 +230,7 @@ impl Screen {
         if self.primary.is_some() {
             return;
         }
+        self.scrollback_offset = 0;
 
         let primary = ScreenBuffer {
             rows: std::mem::replace(
@@ -370,8 +423,12 @@ impl Screen {
                 for row in &mut self.rows {
                     row.fill(Cell::blank());
                 }
+                self.scrollback_offset = 0;
             }
-            3 => self.scrollback.clear(),
+            3 => {
+                self.scrollback.clear();
+                self.scrollback_offset = 0;
+            }
             _ => {
                 self.erase_in_line(0);
                 for row in &mut self.rows[self.cursor.row + 1..] {
@@ -415,11 +472,14 @@ impl Screen {
         self.leave_alternate_screen();
         self.clear();
         self.scrollback.clear();
+        self.scrollback_offset = 0;
         self.scroll_top = 0;
         self.scroll_bottom = self.height - 1;
         self.cursor_visible = true;
         self.mouse_tracking = MouseTracking::Disabled;
         self.sgr_mouse = false;
+        self.focus_reporting = false;
+        self.scrollback_offset = 0;
     }
 
     /// Resize while preserving the top-left portion of existing content.
@@ -430,6 +490,7 @@ impl Screen {
         self.height = height;
         resize_rows(&mut self.rows, width, height);
         resize_scrollback(&mut self.scrollback, width);
+        self.scrollback_offset = self.scrollback_offset.min(self.scrollback.len());
         self.cursor.column = self.cursor.column.min(width - 1);
         self.cursor.row = self.cursor.row.min(height - 1);
         clamp_scroll_region(&mut self.scroll_top, &mut self.scroll_bottom, height);
@@ -669,6 +730,49 @@ mod tests {
         screen.erase_in_line(0);
 
         assert_eq!(line(&screen, 0), "    ");
+    }
+
+    #[test]
+    fn scrollback_viewport_moves_through_history_and_back_to_live_output() {
+        let mut screen = Screen::new(8, 2, 10);
+        screen.write_text("one\r\ntwo\r\nthree\r\nfour");
+
+        assert_eq!(line(&screen, 0), "three   ");
+        assert_eq!(line(&screen, 1), "four    ");
+        assert!(screen.scroll_view_by(1));
+        assert_eq!(screen.scrollback_offset(), 1);
+        assert_eq!(
+            screen
+                .display_row(0)
+                .unwrap()
+                .iter()
+                .map(|cell| cell.character)
+                .collect::<String>(),
+            "two     "
+        );
+        assert_eq!(
+            screen
+                .display_row(1)
+                .unwrap()
+                .iter()
+                .map(|cell| cell.character)
+                .collect::<String>(),
+            "three   "
+        );
+        assert!(screen.scroll_view_by(1));
+        assert_eq!(
+            screen
+                .display_row(0)
+                .unwrap()
+                .iter()
+                .map(|cell| cell.character)
+                .collect::<String>(),
+            "one     "
+        );
+        assert!(screen.scroll_view_by(-1));
+        assert_eq!(screen.scrollback_offset(), 1);
+        assert!(screen.scroll_view_by(-20));
+        assert_eq!(screen.scrollback_offset(), 0);
     }
 
     #[test]

@@ -27,5 +27,6 @@ unicode-width = "0.2"
 fontdue = "0.9"
 rustyline = "15"
 owo-colors = "4"
+rio-vt = { version = "=0.5.32", default-features = false }
 
 [dev-dependencies]
