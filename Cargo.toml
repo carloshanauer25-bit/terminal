@@ -2,7 +2,7 @@
 name = "terminal"
 version = "0.1.0"
 edition = "2024"
-description = "A native GPU-accelerated terminal emulator written in Rust."
+description = "A native terminal emulator and terminal-first desktop environment written in Rust."
 license = "MIT"
 repository = "https://github.com/carloshanauer25-bit/terminal"
 
@@ -17,6 +17,10 @@ path = "src/main.rs"
 name = "oursh"
 path = "src/shell/main.rs"
 
+[[bin]]
+name = "terminal-desktop"
+path = "src/desktop_main.rs"
+
 [dependencies]
 vte = "0.15"
 portable-pty = "0.9"
@@ -28,6 +32,6 @@ fontdue = "0.9"
 rustyline = "15"
 owo-colors = "4"
 rio-vt = { version = "=0.5.32", default-features = false }
+eframe = "=0.38.1"
 
 [dev-dependencies]
-eframe = "=0.38.1"
