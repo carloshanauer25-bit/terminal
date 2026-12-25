@@ -132,13 +132,8 @@ fn main() -> Result<(), Box<dyn Error>> {
                     if amount != 0.0 {
                         let button = if amount > 0.0 { 64 } else { 65 };
                         let (column, row) = mouse_cell(mouse_position, terminal.screen());
-                        let report = mouse_report(
-                            terminal.screen().sgr_mouse(),
-                            button,
-                            column,
-                            row,
-                            false,
-                        );
+                        let report =
+                            mouse_report(terminal.screen().sgr_mouse(), button, column, row, false);
                         let _ = terminal.write_input(&report);
                     }
                 }
@@ -223,13 +218,7 @@ fn pressed_mouse_button_code(buttons: &HashSet<MouseButton>) -> Option<u8> {
     .map(mouse_button_code)
 }
 
-fn mouse_report(
-    sgr: bool,
-    button: u8,
-    column: usize,
-    row: usize,
-    release: bool,
-) -> Vec<u8> {
+fn mouse_report(sgr: bool, button: u8, column: usize, row: usize, release: bool) -> Vec<u8> {
     let x = column + 1;
     let y = row + 1;
     if sgr {
