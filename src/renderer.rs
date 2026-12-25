@@ -523,7 +523,13 @@ fn srgb_channel(value: f32, srgb_output: bool) -> f32 {
 
 fn color_to_rgba(color: Color, bold: bool, foreground: bool, srgb_output: bool) -> [f32; 4] {
     let value = match color {
-        Color::Default => if foreground { 0xD8DEE9 } else { 0x10131B },
+        Color::Default => {
+            if foreground {
+                0xD8DEE9
+            } else {
+                0x10131B
+            }
+        }
         Color::Rgb { r, g, b } => (u32::from(r) << 16) | (u32::from(g) << 8) | u32::from(b),
         Color::Indexed(index) => {
             const ANSI: [u32; 16] = [
