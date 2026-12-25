@@ -14,7 +14,6 @@ use rustyline::{Context, Editor, Helper};
 use rustyline::error::ReadlineError;
 use rustyline::history::DefaultHistory;
 
-#[derive(Default)]
 struct ShellHelper {
     filename_completer: FilenameCompleter,
     history_hinter: HistoryHinter,
