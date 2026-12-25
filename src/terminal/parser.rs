@@ -56,15 +56,19 @@ impl Perform for ScreenPerformer<'_> {
         if ignore {
             return;
         }
-        let private_mode = intermediates == b"?";
-        if !intermediates.is_empty() && !private_mode {
-            return;
-        }
 
         let values: Vec<u16> = params
             .iter()
             .map(|parameter| parameter.first().copied().unwrap_or(0))
             .collect();
+        let dec_mode = values
+            .iter()
+            .any(|mode| matches!(*mode, 25 | 47 | 1047 | 1048 | 1049));
+        let private_mode = intermediates == b"?"
+            || (matches!(action, 'h' | 'l') && dec_mode);
+        if !intermediates.is_empty() && !private_mode {
+            return;
+        }
         let value = |index: usize, default: u16| {
             values
                 .get(index)
