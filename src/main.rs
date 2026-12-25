@@ -126,7 +126,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                         MouseScrollDelta::PixelDelta(position) => position.y,
                     };
                     if amount != 0.0 {
-                        let button = if amount > 0.0 { 64 } else { 65 };
+                        let button = if amount > 0.0 { 65 } else { 64 };
                         let (column, row) = mouse_cell(mouse_position, terminal.screen());
                         let report =
                             mouse_report(terminal.screen().sgr_mouse(), button, column, row, false);
