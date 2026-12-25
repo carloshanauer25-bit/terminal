@@ -2,7 +2,7 @@ use std::io::{self, Read, Write};
 use std::sync::mpsc::{self, Receiver, TryRecvError};
 use std::thread;
 
-use portable_pty::{Child, CommandBuilder, MasterPty, PtySize, PtySystem, native_pty_system};
+use portable_pty::{Child, CommandBuilder, MasterPty, PtySize, native_pty_system};
 
 /// Owns a child process connected to a pseudo-terminal.
 pub struct PtySession {
