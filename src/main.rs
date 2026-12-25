@@ -22,12 +22,17 @@ fn main() -> Result<(), Box<dyn Error>> {
     let event_loop = EventLoop::new()?;
     let initial_width = 100 * CELL_WIDTH;
     let initial_height = 35 * CELL_HEIGHT;
-    let window = Arc::new(event_loop.create_window(
-        WindowAttributes::default()
-            .with_title("Terminal")
-            .with_inner_size(PhysicalSize::new(initial_width as u32, initial_height as u32))
-            .with_min_inner_size(PhysicalSize::new(320, 200)),
-    )?);
+    let window = Arc::new(
+        event_loop.create_window(
+            WindowAttributes::default()
+                .with_title("Terminal")
+                .with_inner_size(PhysicalSize::new(
+                    initial_width as u32,
+                    initial_height as u32,
+                ))
+                .with_min_inner_size(PhysicalSize::new(320, 200)),
+        )?,
+    );
 
     let size = window.inner_size();
     let surface = SurfaceTexture::new(size.width, size.height, window.clone());
@@ -166,7 +171,9 @@ fn render(frame: &mut [u8], width: usize, screen: &Screen, font: &Font) {
 
     let width = width.max(1);
     for row in 0..screen.height() {
-        let Some(cells) = screen.row(row) else { continue };
+        let Some(cells) = screen.row(row) else {
+            continue;
+        };
         for (column, cell) in cells.iter().enumerate() {
             let mut style = cell.style;
             if style.inverse {
@@ -200,7 +207,15 @@ fn render(frame: &mut [u8], width: usize, screen: &Screen, font: &Font) {
                 }
             }
             if style.underline {
-                fill_rect(frame, width, x, y + CELL_HEIGHT - 2, CELL_WIDTH, 1, foreground);
+                fill_rect(
+                    frame,
+                    width,
+                    x,
+                    y + CELL_HEIGHT - 2,
+                    CELL_WIDTH,
+                    1,
+                    foreground,
+                );
             }
         }
     }
@@ -266,10 +281,22 @@ fn rgb(color: Color, foreground: bool, bold: bool) -> u32 {
                 0x5C6370, 0xE06C75, 0x98C379, 0xE5C07B, 0x61AFEF, 0xC678DD, 0x56B6C2, 0xFFFFFF,
             ];
             match index {
-                0..=15 => ANSI[if bold && index < 8 { index as usize + 8 } else { index as usize }],
+                0..=15 => {
+                    ANSI[if bold && index < 8 {
+                        index as usize + 8
+                    } else {
+                        index as usize
+                    }]
+                }
                 16..=231 => {
                     let value = index - 16;
-                    let component = |value: u8| if value == 0 { 0 } else { 55 + u32::from(value) * 40 };
+                    let component = |value: u8| {
+                        if value == 0 {
+                            0
+                        } else {
+                            55 + u32::from(value) * 40
+                        }
+                    };
                     let red = component(value / 36);
                     let green = component((value % 36) / 6);
                     let blue = component(value % 6);
@@ -285,7 +312,9 @@ fn rgb(color: Color, foreground: bool, bold: bool) -> u32 {
 }
 
 fn special_key_to_bytes(key: PhysicalKey, control: bool) -> Option<Vec<u8>> {
-    let PhysicalKey::Code(code) = key else { return None };
+    let PhysicalKey::Code(code) = key else {
+        return None;
+    };
     match code {
         KeyCode::Enter => Some(b"\r".to_vec()),
         KeyCode::Backspace => Some(vec![0x7f]),
