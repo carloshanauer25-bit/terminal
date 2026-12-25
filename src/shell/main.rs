@@ -783,6 +783,49 @@ mod shell_parser_tests {
     }
 
     #[test]
+    fn expands_variables_respecting_quotes_and_escaped_dollars() {
+        let tokens = lex_shell_line_with(
+            r#"echo "$HOME" '$HOME' \\$HOME ${HOME}"#,
+            |name| (name == "HOME").then(|| "/home/test user".to_owned()),
+        )
+        .expect("lex variable expansions");
+
+        assert_eq!(
+            tokens,
+            vec![
+                "echo".to_owned(),
+                "/home/test user".to_owned(),
+                "$HOME".to_owned(),
+                "$HOME".to_owned(),
+                "/home/test user".to_owned(),
+            ]
+        );
+    }
+
+    #[test]
+    fn expands_tilde_without_reparsing_operator_characters_in_values() {
+        let tokens = lex_shell_line_with(
+            r#"cat ~/file "$HOME/literal" $PIPE"#,
+            |name| match name {
+                "HOME" => Some("/home/test".to_owned()),
+                "PIPE" => Some("left|right".to_owned()),
+                _ => None,
+            },
+        )
+        .expect("lex home and pipe value");
+
+        assert_eq!(
+            tokens,
+            vec![
+                "cat".to_owned(),
+                "/home/test/file".to_owned(),
+                "$HOME/literal".to_owned(),
+                "left|right".to_owned(),
+            ]
+        );
+    }
+
+    #[test]
     fn executes_input_redirection_pipeline_and_output_redirection() {
         use std::sync::atomic::{AtomicUsize, Ordering};
 
