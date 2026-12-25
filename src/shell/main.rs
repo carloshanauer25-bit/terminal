@@ -507,7 +507,7 @@ where
 {
     if characters.get(start + 1) == Some(&'{') {
         let end = (start + 2..characters.len()).find(|index| characters[*index] == '}')?;
-        let name = characters[start + 2..end].iter().collect::<String>();
+        let name = characters[start + 2..end].iter().copied().collect::<String>();
         if !valid_variable_name(&name) {
             return None;
         }
@@ -525,7 +525,7 @@ where
     {
         end += 1;
     }
-    let name = characters[start + 1..end].iter().collect::<String>();
+    let name = characters[start + 1..end].iter().copied().collect::<String>();
     Some((lookup(&name).unwrap_or_default(), end))
 }
 
