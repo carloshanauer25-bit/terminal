@@ -53,7 +53,11 @@ impl Perform for ScreenPerformer<'_> {
     }
 
     fn csi_dispatch(&mut self, params: &Params, intermediates: &[u8], ignore: bool, action: char) {
-        if ignore || !intermediates.is_empty() {
+        if ignore {
+            return;
+        }
+        let private_mode = intermediates == b"?";
+        if !intermediates.is_empty() && !private_mode {
             return;
         }
 
@@ -68,6 +72,35 @@ impl Perform for ScreenPerformer<'_> {
                 .filter(|value| *value != 0)
                 .unwrap_or(default)
         };
+
+        if private_mode {
+            match action {
+                'h' | 'l' => {
+                    let enabled = action == 'h';
+                    for mode in &values {
+                        match mode {
+                            25 => self.screen.set_cursor_visible(enabled),
+                            47 | 1047 | 1049 => {
+                                if enabled {
+                                    self.screen.enter_alternate_screen();
+                                } else {
+                                    self.screen.leave_alternate_screen();
+                                }
+                            }
+                            1048 if enabled => *self.saved_cursor = Some(self.screen.cursor()),
+                            1048 => {
+                                if let Some(cursor) = *self.saved_cursor {
+                                    self.screen.set_cursor_position(cursor.column, cursor.row);
+                                }
+                            }
+                            _ => {}
+                        }
+                    }
+                }
+                _ => {}
+            }
+            return;
+        }
 
         match action {
             'A' => self.screen.move_cursor_up(value(0, 1) as usize),
@@ -216,6 +249,30 @@ mod tests {
             .iter()
             .map(|cell| cell.character)
             .collect()
+    }
+
+    #[test]
+    fn decset_and_decrst_switch_alternate_screen() {
+        let mut screen = Screen::new(8, 2, 10);
+        let mut parser = Parser::new();
+        parser.advance(&mut screen, b"primary");
+        parser.advance(&mut screen, b"\\x1b[?1049h");
+        assert!(screen.is_alternate_screen());
+        assert_eq!(row(&screen, 0), "        ");
+        parser.advance(&mut screen, b"alternate");
+        parser.advance(&mut screen, b"\\x1b[?1049l");
+        assert!(!screen.is_alternate_screen());
+        assert_eq!(row(&screen, 0), "primary");
+    }
+
+    #[test]
+    fn decset_controls_cursor_visibility() {
+        let mut screen = Screen::new(8, 1, 10);
+        let mut parser = Parser::new();
+        parser.advance(&mut screen, b"\\x1b[?25l");
+        assert!(!screen.cursor_visible());
+        parser.advance(&mut screen, b"\\x1b[?25h");
+        assert!(screen.cursor_visible());
     }
 
     #[test]
