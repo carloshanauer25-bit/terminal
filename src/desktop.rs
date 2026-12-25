@@ -5,7 +5,7 @@ use eframe::egui::{self, Align, Align2, Color32, Id, Layout, RichText, Vec2};
 
 mod app_registry;
 mod terminal_view;
-use app_registry::DiscoveredApp;
+use app_registry::{AppCategory, AppRegistry, AppStatus};
 use terminal_view::TerminalPane;
 
 const BG: Color32 = Color32::from_rgb(14, 17, 24);
@@ -195,8 +195,8 @@ pub struct TerminalDesktop {
     terminal_errors: HashMap<u64, String>,
     external_processes: HashMap<u64, Child>,
     external_errors: HashMap<u64, String>,
-    discovered_apps: Vec<DiscoveredApp>,
-    discovered_processes: Vec<std::process::Child>,
+    app_registry: AppRegistry,
+    category_filter: Option<AppCategory>,
     discovery_errors: Vec<String>,
 }
 
@@ -224,8 +224,8 @@ impl TerminalDesktop {
             terminal_errors: HashMap::new(),
             external_processes: HashMap::new(),
             external_errors: HashMap::new(),
-            discovered_apps: app_registry::discover(),
-            discovered_processes: Vec::new(),
+            app_registry: AppRegistry::new(),
+            category_filter: None,
             discovery_errors: Vec::new(),
         }
     }
@@ -236,21 +236,12 @@ impl TerminalDesktop {
     }
 
     fn refresh_applications(&mut self) {
-        self.discovered_apps = app_registry::discover();
+        self.app_registry.refresh();
     }
 
     fn launch_discovered_app(&mut self, id: &str) {
-        let Some(app) = self
-            .discovered_apps
-            .iter()
-            .find(|app| app.id == id)
-            .cloned()
-        else {
-            return;
-        };
-        match app.launch() {
-            Ok(child) => self.discovered_processes.push(child),
-            Err(error) => self.discovery_errors.push(format!("{}: {error}", app.name)),
+        if let Err(error) = self.app_registry.launch(id) {
+            self.discovery_errors.push(format!("{id}: {error}"));
         }
         self.launcher_open = false;
     }
@@ -557,11 +548,7 @@ impl TerminalDesktop {
 
     fn apps_page(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
-            ui.label(
-                RichText::new("Built-in applications")
-                    .size(14.0)
-                    .color(MUTED),
-            );
+            ui.label(RichText::new("Built-in applications").size(14.0).color(MUTED));
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 if ui.button("↻ Refresh installed apps").clicked() {
                     self.refresh_applications();
@@ -591,24 +578,30 @@ impl TerminalDesktop {
 
         ui.add_space(22.0);
         ui.horizontal(|ui| {
-            ui.label(
-                RichText::new(format!(
-                    "Installed applications ({})",
-                    self.discovered_apps.len()
-                ))
-                .size(14.0)
-                .color(MUTED),
-            );
-            ui.label(
-                RichText::new("Discovered from XDG .desktop entries")
-                    .size(11.0)
-                    .color(MUTED),
-            );
+            ui.label(RichText::new(format!("Installed applications ({})", self.app_registry.apps().len()))
+                .size(14.0).color(MUTED));
+            egui::ComboBox::from_id_salt("installed-app-category")
+                .selected_text(self.category_filter.map(AppCategory::label).unwrap_or("All categories"))
+                .show_ui(ui, |ui| {
+                    ui.selectable_value(&mut self.category_filter, None, "All categories");
+                    for category in [
+                        AppCategory::Development, AppCategory::Game, AppCategory::Graphics,
+                        AppCategory::Network, AppCategory::Office, AppCategory::AudioVideo,
+                        AppCategory::Education, AppCategory::System, AppCategory::Utility,
+                        AppCategory::Other,
+                    ] {
+                        ui.selectable_value(&mut self.category_filter, Some(category), category.label());
+                    }
+                });
         });
         ui.add_space(12.0);
-        let apps = self.discovered_apps.clone();
+        let apps = self.app_registry.apps().iter()
+            .filter(|app| self.category_filter.is_none_or(|category| app.category == category))
+            .cloned().collect::<Vec<_>>();
         ui.horizontal_wrapped(|ui| {
             for app in apps {
+                let favorite = self.app_registry.is_favorite(&app.id);
+                let status = self.app_registry.status(&app.id);
                 egui::Frame::new()
                     .fill(SURFACE)
                     .stroke(egui::Stroke::new(1.0, BORDER))
@@ -616,16 +609,22 @@ impl TerminalDesktop {
                     .inner_margin(egui::Margin::same(12))
                     .show(ui, |ui| {
                         ui.set_min_width(190.0);
-                        ui.set_min_height(92.0);
-                        ui.label(
-                            RichText::new(app.icon.as_deref().unwrap_or("◇"))
-                                .size(20.0)
-                                .color(ACCENT),
-                        );
+                        ui.set_min_height(122.0);
+                        ui.horizontal(|ui| {
+                            ui.label(RichText::new(app.icon.as_deref().unwrap_or("◇")).size(20.0).color(ACCENT));
+                            ui.label(RichText::new(app.category.label()).size(10.0).color(MUTED));
+                            if ui.small_button(if favorite { "★" } else { "☆" })
+                                .on_hover_text("Toggle favorite").clicked() {
+                                if let Err(error) = self.app_registry.set_favorite(&app.id, !favorite) {
+                                    self.discovery_errors.push(error.to_string());
+                                }
+                            }
+                        });
                         ui.label(RichText::new(&app.name).strong().color(TEXT));
                         if !app.comment.is_empty() {
                             ui.label(RichText::new(&app.comment).size(10.0).color(MUTED));
                         }
+                        ui.label(RichText::new(status.label()).size(9.0).color(if status == AppStatus::Running { GREEN } else { MUTED }));
                         if ui.button("Launch ↗").clicked() {
                             self.launch_discovered_app(&app.id);
                         }
@@ -891,7 +890,8 @@ impl TerminalDesktop {
         if !self.launcher_open {
             return;
         }
-        let installed = self.discovered_apps.clone();
+        let mut installed = self.app_registry.apps().to_vec();
+        installed.sort_by_key(|app| !self.app_registry.is_favorite(&app.id));
         egui::Area::new(Id::new("terminal-desktop-launcher"))
             .order(egui::Order::Foreground)
             .anchor(Align2::CENTER_CENTER, Vec2::ZERO)
@@ -904,90 +904,61 @@ impl TerminalDesktop {
                     .show(ui, |ui| {
                         ui.set_min_width(430.0);
                         ui.horizontal(|ui| {
-                            ui.label(
-                                RichText::new("┌─ APPLICATIONS")
-                                    .monospace()
-                                    .strong()
-                                    .color(ACCENT),
-                            );
+                            ui.label(RichText::new("┌─ APPLICATIONS").monospace().strong().color(ACCENT));
                             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                                if ui.small_button("✕").clicked() {
-                                    self.launcher_open = false;
-                                }
-                                if ui
-                                    .small_button("↻")
-                                    .on_hover_text("Rescan installed applications")
-                                    .clicked()
-                                {
+                                if ui.small_button("✕").clicked() { self.launcher_open = false; }
+                                if ui.small_button("↻").on_hover_text("Rescan installed applications").clicked() {
                                     self.refresh_applications();
                                 }
                             });
                         });
                         ui.add_space(10.0);
-                        ui.add(
-                            egui::TextEdit::singleline(&mut self.launcher_query)
-                                .hint_text("Search installed applications…")
-                                .desired_width(f32::INFINITY),
-                        );
+                        ui.add(egui::TextEdit::singleline(&mut self.launcher_query)
+                            .hint_text("Search installed applications…")
+                            .desired_width(f32::INFINITY));
                         ui.add_space(12.0);
                         let query = self.launcher_query.to_lowercase();
                         for app in [DesktopApp::Terminal, DesktopApp::Files, DesktopApp::Steam] {
-                            if !app.title().to_lowercase().contains(&query) {
-                                continue;
-                            }
-                            let clicked = ui
-                                .add(
-                                    egui::Button::new(
-                                        RichText::new(format!(
-                                            "│  {}  {}",
-                                            app.icon(),
-                                            app.title()
-                                        ))
-                                        .monospace()
-                                        .color(TEXT),
-                                    )
-                                    .fill(BG)
-                                    .min_size(Vec2::new(390.0, 34.0)),
-                                )
-                                .clicked();
-                            if clicked {
-                                self.open_app(app);
-                            }
+                            if !app.title().to_lowercase().contains(&query) { continue; }
+                            let clicked = ui.add(
+                                egui::Button::new(RichText::new(format!("│  {}  {}", app.icon(), app.title()))
+                                    .monospace().color(TEXT))
+                                    .fill(BG).min_size(Vec2::new(390.0, 34.0))
+                            ).clicked();
+                            if clicked { self.open_app(app); }
                         }
-                        if !installed.is_empty() {
+                        let favorites = installed.iter().filter(|app| self.app_registry.is_favorite(&app.id) && app.matches(&query)).collect::<Vec<_>>();
+                        if !favorites.is_empty() {
                             ui.add_space(8.0);
-                            ui.label(
-                                RichText::new("INSTALLED")
-                                    .monospace()
-                                    .size(10.0)
-                                    .color(MUTED),
-                            );
-                        }
-                        for app in installed.iter().filter(|app| app.matches(&query)) {
-                            let label =
-                                format!("│  {}  {}", app.icon.as_deref().unwrap_or("◇"), app.name);
-                            if ui
-                                .add(
-                                    egui::Button::new(RichText::new(label).monospace().color(TEXT))
-                                        .fill(BG)
-                                        .min_size(Vec2::new(390.0, 34.0)),
-                                )
-                                .clicked()
-                            {
-                                self.launch_discovered_app(&app.id);
+                            ui.label(RichText::new("FAVORITES").monospace().size(10.0).color(MUTED));
+                            for app in favorites {
+                                let label = format!("│  ★  {}  {}", app.icon.as_deref().unwrap_or("◇"), app.name);
+                                if ui.add(egui::Button::new(RichText::new(label).monospace().color(TEXT))
+                                    .fill(BG).min_size(Vec2::new(390.0, 34.0))).clicked() {
+                                    self.launch_discovered_app(&app.id);
+                                }
                             }
                         }
-                        if installed.iter().all(|app| !app.matches(&query))
-                            && !query.is_empty()
-                            && !["terminal", "files", "steam"]
-                                .iter()
-                                .any(|name| name.contains(&query))
-                        {
+                        let others = installed.iter().filter(|app| !self.app_registry.is_favorite(&app.id) && app.matches(&query)).collect::<Vec<_>>();
+                        if !others.is_empty() {
+                            ui.add_space(8.0);
+                            ui.label(RichText::new("INSTALLED").monospace().size(10.0).color(MUTED));
+                            for app in others {
+                                let label = format!("│  {}  {}", app.icon.as_deref().unwrap_or("◇"), app.name);
+                                if ui.add(egui::Button::new(RichText::new(label).monospace().color(TEXT))
+                                    .fill(BG).min_size(Vec2::new(390.0, 34.0))).clicked() {
+                                    self.launch_discovered_app(&app.id);
+                                }
+                            }
+                        }
+                        if installed.iter().all(|app| !app.matches(&query)) && !query.is_empty()
+                            && !["terminal", "files", "steam"].iter().any(|name| name.contains(&query)) {
                             ui.label(RichText::new("No matching applications found.").color(MUTED));
                         }
                     });
             });
     }
+
 }
 
 impl eframe::App for TerminalDesktop {
@@ -1068,8 +1039,7 @@ impl eframe::App for TerminalDesktop {
         });
         self.external_processes
             .retain(|_, child| child.try_wait().ok().flatten().is_none());
-        self.discovered_processes
-            .retain_mut(|child| child.try_wait().ok().flatten().is_none());
+        self.app_registry.poll_processes();
         self.windows(&ctx);
         self.launcher(&ctx);
     }
