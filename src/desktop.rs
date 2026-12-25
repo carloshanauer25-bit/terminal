@@ -233,7 +233,9 @@ impl TerminalDesktop {
     fn show_launcher(&mut self) {
         self.refresh_applications();
         self.launcher_open = true;
-    }\n\n    fn refresh_applications(&mut self) {
+    }
+
+    fn refresh_applications(&mut self) {
         self.discovered_apps = app_registry::discover();
     }
 
