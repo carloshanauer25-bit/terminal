@@ -64,7 +64,7 @@ impl Perform for ScreenPerformer<'_> {
         let dec_mode = values.iter().any(|mode| {
             matches!(
                 *mode,
-                25 | 47 | 1047 | 1048 | 1049 | 1000 | 1002 | 1003 | 1006
+                25 | 47 | 1047 | 1048 | 1049 | 1000 | 1002 | 1003 | 1004 | 1006
             )
         });
         let private_mode = intermediates == b"?" || (matches!(action, 'h' | 'l') && dec_mode);
@@ -98,6 +98,7 @@ impl Perform for ScreenPerformer<'_> {
                                 self.screen.set_mouse_tracking(MouseTracking::AnyMotion)
                             }
                             1003 => self.screen.clear_mouse_tracking(MouseTracking::AnyMotion),
+                            1004 => self.screen.set_focus_reporting(enabled),
                             1006 => self.screen.set_sgr_mouse(enabled),
                             47 | 1047 | 1049 => {
                                 if enabled {
