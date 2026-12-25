@@ -30,7 +30,7 @@ pub struct Style {
 ///
 /// This first version stores one Rust `char` per cell. Grapheme clusters and
 /// double-width characters are not implemented yet.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Cell {
     pub character: char,
     pub style: Style,
@@ -45,6 +45,12 @@ impl Cell {
             style: Style::default(),
             width: 1,
         }
+    }
+}
+
+impl Default for Cell {
+    fn default() -> Self {
+        Self::blank()
     }
 }
 
@@ -570,6 +576,38 @@ mod tests {
         assert_eq!(line(&screen, 1), "    ");
         assert_eq!(line(&screen, 2), "2222");
         assert_eq!(line(&screen, 3), "4444");
+    }
+
+    #[test]
+    fn writes_double_width_unicode_cells() {
+        let mut screen = Screen::new(4, 2, 10);
+        screen.write_text("A界B");
+
+        assert_eq!(line(&screen, 0), "A界 B");
+        assert_eq!(screen.cursor(), Cursor { column: 3, row: 0 });
+        assert_eq!(screen.row(0).unwrap()[1].width, 2);
+        assert_eq!(screen.row(0).unwrap()[2].width, 0);
+    }
+
+    #[test]
+    fn wide_character_wraps_before_the_last_column() {
+        let mut screen = Screen::new(4, 2, 10);
+        screen.set_cursor_position(3, 0);
+        screen.write_text("界");
+
+        assert_eq!(line(&screen, 0), "    ");
+        assert_eq!(line(&screen, 1), "界   ");
+    }
+
+    #[test]
+    fn overwriting_a_wide_character_continuation_clears_its_lead() {
+        let mut screen = Screen::new(4, 1, 10);
+        screen.write_text("界");
+        screen.set_cursor_position(1, 0);
+        screen.write_text("x");
+
+        assert_eq!(line(&screen, 0), " x  ");
+        assert_eq!(screen.row(0).unwrap()[0].width, 1);
     }
 
     #[test]
