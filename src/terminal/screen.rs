@@ -234,12 +234,12 @@ mod tests {
     #[test]
     fn line_feed_scrolls_into_bounded_scrollback() {
         let mut screen = Screen::new(4, 2, 1);
-        screen.write_text("one\ntwo\nthree");
+        screen.write_text("one\ntwo\nthre\nfour");
 
         assert_eq!(screen.scrollback_len(), 1);
-        assert_eq!(screen.scrollback_row(0).unwrap().iter().map(|c| c.character).collect::<String>(), "one ");
-        assert_eq!(line(&screen, 0), "two ");
-        assert_eq!(&line(&screen, 1)[..5.min(screen.width())], "thre");
+        assert_eq!(screen.scrollback_row(0).unwrap().iter().map(|c| c.character).collect::<String>(), "two ");
+        assert_eq!(line(&screen, 0), "thre");
+        assert_eq!(line(&screen, 1), "four");
     }
 
     #[test]
