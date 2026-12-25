@@ -51,7 +51,7 @@ pub fn discover() -> Vec<DiscoveredApp> {
 
     for directory in directories {
         let mut files = Vec::new();
-        collect_desktop_files(&directory, &directory, &mut files);
+        collect_desktop_files(&directory, &mut files);
         files.sort();
         for path in files {
             let relative = path.strip_prefix(&directory).unwrap_or(&path);
@@ -79,17 +79,16 @@ fn data_directories() -> Vec<PathBuf> {
     result
 }
 
-fn collect_desktop_files(root: &Path, directory: &Path, output: &mut Vec<PathBuf>) {
+fn collect_desktop_files(directory: &Path, output: &mut Vec<PathBuf>) {
     let Ok(entries) = fs::read_dir(directory) else { return };
     for entry in entries.flatten() {
         let path = entry.path();
-        if path.is_dir() {
-            collect_desktop_files(root, &path, output);
+        if entry.file_type().is_ok_and(|kind| kind.is_dir()) {
+            collect_desktop_files(&path, output);
         } else if path.extension().is_some_and(|extension| extension == "desktop") {
             output.push(path);
         }
     }
-    let _ = root;
 }
 
 fn parse_entry(path: &Path, id: String, desktops: &[&str]) -> Option<DiscoveredApp> {
@@ -206,10 +205,10 @@ fn shell_words(input: &str) -> Option<Vec<String>> {
             continue;
         }
         match (quote, ch) {
-            (Some('"'), '\\\\') => escaped = true,
+            (Some('"'), '\\') => escaped = true,
             (Some(q), c) if c == q => quote = None,
             (None, '"' | '\'') => { quote = Some(ch); started = true; }
-            (None, '\\\\') => escaped = true,
+            (None, '\\') => escaped = true,
             (None, c) if c.is_whitespace() => {
                 if started { words.push(std::mem::take(&mut current)); started = false; }
             }
