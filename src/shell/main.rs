@@ -1,5 +1,6 @@
 use std::env;
 use std::error::Error;
+use std::fmt::Display;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
@@ -149,7 +150,12 @@ fn build_prompt() -> String {
     let user = env::var("USER")
         .or_else(|_| env::var("USERNAME"))
         .unwrap_or_else(|_| "user".into());
-    let host = env::var("HOSTNAME").unwrap_or_else(|_| "machine".into());
+    let host = env::var("HOSTNAME")
+        .or_else(|_| {
+            std::fs::read_to_string("/etc/hostname")
+                .map(|value| value.trim().to_owned())
+        })
+        .unwrap_or_else(|_| "machine".into());
     let current = env::current_dir().unwrap_or_else(|_| PathBuf::from("?"));
     let home = env::var_os("HOME").map(PathBuf::from);
     let shown_path = home
@@ -163,23 +169,31 @@ fn build_prompt() -> String {
             }
         })
         .unwrap_or_else(|| current.display().to_string());
-    let branch = git_branch(&current);
 
-    let mut prompt = format!(
-        "{} {} {} {}\n{} ",
-        "╭─".bright_black(),
-        format!("{user}@{host}").bold().cyan(),
-        "in".bright_black(),
-        shown_path.bold().green(),
-        "╰─❯".bright_cyan().bold(),
+    let mut first_line = format!(
+        "{} {} {} {}",
+        prompt_segment("╭─".bright_black()),
+        prompt_segment(format!("{user}@{host}").bold().cyan()),
+        prompt_segment("in".bright_black()),
+        prompt_segment(shown_path.bold().green()),
     );
-    if let Some(branch) = branch {
-        prompt = prompt.replace(
-            '\n',
-            &format!(" {} {}\n", "on".bright_black(), branch.magenta()),
-        );
+    if let Some(branch) = git_branch(&current) {
+        first_line.push_str(&format!(
+            " {} {}",
+            prompt_segment("on".bright_black()),
+            prompt_segment(branch.magenta()),
+        ));
     }
-    prompt
+
+    format!(
+        "{first_line}\n{} ",
+        prompt_segment("╰─❯".bright_cyan().bold()),
+    )
+}
+
+/// Mark ANSI styling as non-printing so the line editor keeps its cursor aligned.
+fn prompt_segment(value: impl Display) -> String {
+    format!("\\x01{value}\\x02")
 }
 
 fn git_branch(directory: &Path) -> Option<String> {
@@ -242,4 +256,16 @@ fn print_help() {
         "exit".green(),
         "Other commands are launched as external programs."
     );
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn prompt_segments_mark_ansi_sequences_as_non_printing() {
+        let segment = prompt_segment("colored");
+        assert!(segment.starts_with("\\x01"));
+        assert!(segment.ends_with("\\x02"));
+        assert!(segment.contains("colored"));
+    }
 }
