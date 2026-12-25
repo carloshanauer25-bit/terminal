@@ -497,7 +497,7 @@ mod tests {
     #[test]
     fn line_feed_scrolls_only_inside_the_active_region() {
         let mut screen = Screen::new(4, 4, 10);
-        screen.write_text("1111\\r\\n2222\\r\\n3333\\r\\n4444");
+        screen.write_text("1111\r\n2222\r\n3333\r\n4444");
         assert!(screen.set_scroll_region(1, 2));
         screen.set_cursor_position(0, 2);
         screen.line_feed();
@@ -512,7 +512,7 @@ mod tests {
     #[test]
     fn reverse_index_scrolls_only_inside_the_active_region() {
         let mut screen = Screen::new(4, 4, 10);
-        screen.write_text("1111\\r\\n2222\\r\\n3333\\r\\n4444");
+        screen.write_text("1111\r\n2222\r\n3333\r\n4444");
         assert!(screen.set_scroll_region(1, 2));
         screen.set_cursor_position(0, 1);
         screen.reverse_index();
