@@ -326,3 +326,29 @@ fn special_key_to_bytes(key: PhysicalKey, control: bool) -> Option<Vec<u8>> {
         _ => None,
     }
 }
+
+#[cfg(test)]
+mod mouse_tests {
+    use super::*;
+
+    #[test]
+    fn sgr_mouse_reports_use_one_based_coordinates() {
+        assert_eq!(mouse_report(true, 0, 4, 2, false), b"\\x1b[<0;5;3M");
+        assert_eq!(mouse_report(true, 2, 0, 0, true), b"\\x1b[<2;1;1m");
+    }
+
+    #[test]
+    fn legacy_mouse_release_uses_the_release_button_code() {
+        assert_eq!(
+            mouse_report(false, 0, 0, 0, true),
+            vec![0x1b, b'[', b'M', 35, 33, 33]
+        );
+    }
+
+    #[test]
+    fn mouse_position_is_clamped_to_the_visible_grid() {
+        let screen = terminal::Screen::new(8, 4, 10);
+        assert_eq!(mouse_cell(PhysicalPosition::new(25.0, 45.0), &screen), (2, 2));
+        assert_eq!(mouse_cell(PhysicalPosition::new(999.0, 999.0), &screen), (7, 3));
+    }
+}
