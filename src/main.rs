@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 
 use fontdue::{Font, FontSettings};
 use pixels::{Pixels, SurfaceTexture};
-use terminal::{Color, Screen, Terminal};
+use terminal::Terminal;
 mod renderer;
 use renderer::GpuGlyphRenderer;
 use winit::dpi::PhysicalSize;
@@ -96,10 +96,8 @@ fn main() -> Result<(), Box<dyn Error>> {
             }
             WindowEvent::RedrawRequested => {
                 let _ = terminal.process_output();
-                render(pixels.frame_mut(), pixel_width, terminal.screen());
                 if pixels
                     .render_with(|encoder, render_target, context| {
-                        context.scaling_renderer.render(encoder, render_target);
                         glyph_renderer.render(
                             encoder,
                             render_target,
@@ -182,116 +180,6 @@ fn font_candidates() -> Vec<&'static str> {
     Vec::new()
 }
 
-fn render(frame: &mut [u8], width: usize, screen: &Screen) {
-    for pixel in frame.chunks_exact_mut(4) {
-        pixel.copy_from_slice(&[16, 19, 27, 255]);
-    }
-
-    let width = width.max(1);
-    for row in 0..screen.height() {
-        let Some(cells) = screen.row(row) else {
-            continue;
-        };
-        for (column, cell) in cells.iter().enumerate() {
-            let mut style = cell.style;
-            if style.inverse {
-                std::mem::swap(&mut style.foreground, &mut style.background);
-            }
-            let foreground = rgb(style.foreground, true, style.bold);
-            let background = rgb(style.background, false, false);
-            let x = column * CELL_WIDTH;
-            let y = row * CELL_HEIGHT;
-            fill_rect(frame, width, x, y, CELL_WIDTH, CELL_HEIGHT, background);
-
-            if style.underline {
-                fill_rect(
-                    frame,
-                    width,
-                    x,
-                    y + CELL_HEIGHT - 2,
-                    CELL_WIDTH,
-                    1,
-                    foreground,
-                );
-            }
-        }
-    }
-
-    let cursor = screen.cursor();
-    if screen.cursor_visible() && cursor.column < screen.width() && cursor.row < screen.height() {
-        fill_rect(
-            frame,
-            width,
-            cursor.column * CELL_WIDTH,
-            cursor.row * CELL_HEIGHT + CELL_HEIGHT - 2,
-            CELL_WIDTH,
-            2,
-            0xE6EDF3,
-        );
-    }
-}
-
-fn fill_rect(
-    frame: &mut [u8],
-    width: usize,
-    x: usize,
-    y: usize,
-    rect_width: usize,
-    rect_height: usize,
-    color: u32,
-) {
-    let height = frame.len() / 4 / width;
-    for py in y..(y + rect_height).min(height) {
-        for px in x..(x + rect_width).min(width) {
-            let index = (py * width + px) * 4;
-            frame[index] = (color >> 16) as u8;
-            frame[index + 1] = (color >> 8) as u8;
-            frame[index + 2] = color as u8;
-            frame[index + 3] = 255;
-        }
-    }
-}
-
-fn rgb(color: Color, foreground: bool, bold: bool) -> u32 {
-    match color {
-        Color::Default if foreground => 0xD8DEE9,
-        Color::Default => 0x10131B,
-        Color::Rgb { r, g, b } => (u32::from(r) << 16) | (u32::from(g) << 8) | u32::from(b),
-        Color::Indexed(index) => {
-            const ANSI: [u32; 16] = [
-                0x282C34, 0xE06C75, 0x98C379, 0xE5C07B, 0x61AFEF, 0xC678DD, 0x56B6C2, 0xABB2BF,
-                0x5C6370, 0xE06C75, 0x98C379, 0xE5C07B, 0x61AFEF, 0xC678DD, 0x56B6C2, 0xFFFFFF,
-            ];
-            match index {
-                0..=15 => {
-                    ANSI[if bold && index < 8 {
-                        index as usize + 8
-                    } else {
-                        index as usize
-                    }]
-                }
-                16..=231 => {
-                    let value = index - 16;
-                    let component = |value: u8| {
-                        if value == 0 {
-                            0
-                        } else {
-                            55 + u32::from(value) * 40
-                        }
-                    };
-                    let red = component(value / 36);
-                    let green = component((value % 36) / 6);
-                    let blue = component(value % 6);
-                    (red << 16) | (green << 8) | blue
-                }
-                _ => {
-                    let gray = 8 + u32::from(index - 232) * 10;
-                    (gray << 16) | (gray << 8) | gray
-                }
-            }
-        }
-    }
-}
 
 fn special_key_to_bytes(key: PhysicalKey, control: bool) -> Option<Vec<u8>> {
     let PhysicalKey::Code(code) = key else {
