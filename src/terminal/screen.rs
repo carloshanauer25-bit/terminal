@@ -310,13 +310,19 @@ impl Screen {
         assert!(height > 0, "screen height must be non-zero");
         self.width = width;
         self.height = height;
-        self.rows.resize_with(height, || vec![Cell::blank(); width]);
-        for row in &mut self.rows {
-            row.resize(width, Cell::blank());
-        }
+        resize_rows(&mut self.rows, width, height);
+        resize_scrollback(&mut self.scrollback, width);
         self.cursor.column = self.cursor.column.min(width - 1);
         self.cursor.row = self.cursor.row.min(height - 1);
         self.wrap_pending = false;
+
+        if let Some(primary) = &mut self.primary {
+            resize_rows(&mut primary.rows, width, height);
+            resize_scrollback(&mut primary.scrollback, width);
+            primary.cursor.column = primary.cursor.column.min(width - 1);
+            primary.cursor.row = primary.cursor.row.min(height - 1);
+            primary.wrap_pending = false;
+        }
     }
 
     fn put_character(&mut self, character: char) {
@@ -333,6 +339,19 @@ impl Screen {
         } else {
             self.cursor.column += 1;
         }
+    }
+}
+
+fn resize_rows(rows: &mut Vec<Vec<Cell>>, width: usize, height: usize) {
+    rows.resize_with(height, || vec![Cell::blank(); width]);
+    for row in rows {
+        row.resize(width, Cell::blank());
+    }
+}
+
+fn resize_scrollback(scrollback: &mut VecDeque<Vec<Cell>>, width: usize) {
+    for row in scrollback {
+        row.resize(width, Cell::blank());
     }
 }
 
@@ -376,6 +395,20 @@ mod tests {
         assert_eq!(line(&screen, 0), "one     ");
         screen.leave_alternate_screen();
         assert_eq!(line(&screen, 0), "        ");
+    }
+
+    #[test]
+    fn resizing_alternate_screen_also_resizes_saved_primary_buffer() {
+        let mut screen = Screen::new(8, 2, 10);
+        screen.write_text("primary");
+        screen.enter_alternate_screen();
+        screen.resize(4, 3);
+        screen.leave_alternate_screen();
+
+        assert_eq!(screen.width(), 4);
+        assert_eq!(screen.height(), 3);
+        assert_eq!(line(&screen, 0), "prim");
+        assert_eq!(line(&screen, 1), "    ");
     }
 
     #[test]
