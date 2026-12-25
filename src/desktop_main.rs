@@ -11,8 +11,6 @@ fn main() -> eframe::Result {
     eframe::run_native(
         "Terminal Desktop",
         options,
-        Box::new(|creation_context| {
-            Ok(Box::new(terminal::TerminalDesktop::new(creation_context)))
-        }),
+        Box::new(|creation_context| Ok(Box::new(terminal::TerminalDesktop::new(creation_context)))),
     )
 }

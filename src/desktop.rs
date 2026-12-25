@@ -11,7 +11,12 @@ const ACCENT: Color32 = Color32::from_rgb(151, 190, 255);
 const GREEN: Color32 = Color32::from_rgb(166, 214, 170);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum DesktopApp { Terminal, Files, Browser, Settings }
+pub enum DesktopApp {
+    Terminal,
+    Files,
+    Browser,
+    Settings,
+}
 
 impl DesktopApp {
     pub fn title(self) -> &'static str {
@@ -59,7 +64,12 @@ impl WindowManager {
     pub fn open(&mut self, app: DesktopApp) -> u64 {
         self.next_id += 1;
         let id = self.next_id;
-        self.windows.push(DesktopWindow { id, app, open: true, minimized: false });
+        self.windows.push(DesktopWindow {
+            id,
+            app,
+            open: true,
+            minimized: false,
+        });
         self.active_window = Some(id);
         id
     }
@@ -69,8 +79,12 @@ impl WindowManager {
             window.minimized = true;
         }
         if self.active_window == Some(id) {
-            self.active_window = self.windows.iter().rev()
-                .find(|window| window.open && !window.minimized).map(|window| window.id);
+            self.active_window = self
+                .windows
+                .iter()
+                .rev()
+                .find(|window| window.open && !window.minimized)
+                .map(|window| window.id);
         }
     }
 
@@ -84,18 +98,33 @@ impl WindowManager {
     pub fn close(&mut self, id: u64) {
         self.windows.retain(|window| window.id != id);
         if self.active_window == Some(id) {
-            self.active_window = self.windows.iter().rev()
-                .find(|window| !window.minimized).map(|window| window.id);
+            self.active_window = self
+                .windows
+                .iter()
+                .rev()
+                .find(|window| !window.minimized)
+                .map(|window| window.id);
         }
     }
 
-    pub fn windows(&self) -> &[DesktopWindow] { &self.windows }
-    pub fn windows_mut(&mut self) -> &mut [DesktopWindow] { &mut self.windows }
-    pub fn active_window(&self) -> Option<u64> { self.active_window }
+    pub fn windows(&self) -> &[DesktopWindow] {
+        &self.windows
+    }
+    pub fn windows_mut(&mut self) -> &mut [DesktopWindow] {
+        &mut self.windows
+    }
+    pub fn active_window(&self) -> Option<u64> {
+        self.active_window
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Page { Home, Apps, Workspaces, Settings }
+enum Page {
+    Home,
+    Apps,
+    Workspaces,
+    Settings,
+}
 
 impl Page {
     fn title(self) -> &'static str {
@@ -153,56 +182,102 @@ impl TerminalDesktop {
     }
 
     fn topbar(&mut self, ctx: &egui::Context) {
-        egui::TopBottomPanel::top("desktop-topbar").exact_height(58.0)
-            .frame(egui::Frame::new().fill(SIDEBAR)
-                .stroke(egui::Stroke::new(1.0, BORDER))
-                .inner_margin(egui::Margin::same(12)))
+        egui::TopBottomPanel::top("desktop-topbar")
+            .exact_height(58.0)
+            .frame(
+                egui::Frame::new()
+                    .fill(SIDEBAR)
+                    .stroke(egui::Stroke::new(1.0, BORDER))
+                    .inner_margin(egui::Margin::same(12)),
+            )
             .show(ctx, |ui| {
                 ui.horizontal_centered(|ui| {
-                    ui.label(RichText::new("◈  TERMINAL DESKTOP").strong().size(14.0).color(TEXT));
+                    ui.label(
+                        RichText::new("◈  TERMINAL DESKTOP")
+                            .strong()
+                            .size(14.0)
+                            .color(TEXT),
+                    );
                     ui.add_space(18.0);
-                    if ui.add(egui::Button::new(RichText::new("⌕  Search apps and files").color(MUTED))
-                        .fill(SURFACE).min_size(Vec2::new(230.0, 32.0))).clicked() {
+                    if ui
+                        .add(
+                            egui::Button::new(
+                                RichText::new("⌕  Search apps and files").color(MUTED),
+                            )
+                            .fill(SURFACE)
+                            .min_size(Vec2::new(230.0, 32.0)),
+                        )
+                        .clicked()
+                    {
                         self.launcher_open = true;
                     }
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        ui.label(RichText::new("●  NIRI SESSION  ·  PREVIEW").size(11.0).color(GREEN));
+                        ui.label(
+                            RichText::new("●  NIRI SESSION  ·  PREVIEW")
+                                .size(11.0)
+                                .color(GREEN),
+                        );
                         ui.add_space(14.0);
                         if ui.small_button("›").clicked() {
-                            self.active_workspace = (self.active_workspace % self.workspace_count) + 1;
+                            self.active_workspace =
+                                (self.active_workspace % self.workspace_count) + 1;
                         }
                         if ui.small_button("‹").clicked() {
-                            self.active_workspace = if self.active_workspace == 1 { self.workspace_count } else { self.active_workspace - 1 };
+                            self.active_workspace = if self.active_workspace == 1 {
+                                self.workspace_count
+                            } else {
+                                self.active_workspace - 1
+                            };
                         }
-                        ui.label(RichText::new(format!("WORKSPACE {}", self.active_workspace)).size(11.0).color(MUTED));
+                        ui.label(
+                            RichText::new(format!("WORKSPACE {}", self.active_workspace))
+                                .size(11.0)
+                                .color(MUTED),
+                        );
                     });
                 });
             });
     }
 
     fn sidebar(&mut self, ctx: &egui::Context) {
-        egui::SidePanel::left("desktop-sidebar").exact_width(76.0).resizable(false)
-            .frame(egui::Frame::new().fill(SIDEBAR)
-                .stroke(egui::Stroke::new(1.0, BORDER))
-                .inner_margin(egui::Margin::same(10)))
+        egui::SidePanel::left("desktop-sidebar")
+            .exact_width(76.0)
+            .resizable(false)
+            .frame(
+                egui::Frame::new()
+                    .fill(SIDEBAR)
+                    .stroke(egui::Stroke::new(1.0, BORDER))
+                    .inner_margin(egui::Margin::same(10)),
+            )
             .show(ctx, |ui| {
                 ui.vertical_centered(|ui| {
                     ui.add_space(8.0);
                     for (page, label) in [
-                        (Page::Home, "Home"), (Page::Apps, "Apps"),
-                        (Page::Workspaces, "Workspaces"), (Page::Settings, "Settings"),
+                        (Page::Home, "Home"),
+                        (Page::Apps, "Apps"),
+                        (Page::Workspaces, "Workspaces"),
+                        (Page::Settings, "Settings"),
                     ] {
                         let color = if self.page == page { ACCENT } else { MUTED };
-                        let button = egui::Button::new(RichText::new(page.icon()).size(23.0).color(color))
-                            .fill(if self.page == page { RAISED } else { SIDEBAR })
-                            .min_size(Vec2::new(48.0, 48.0));
-                        if ui.add(button).on_hover_text(label).clicked() { self.page = page; }
+                        let button =
+                            egui::Button::new(RichText::new(page.icon()).size(23.0).color(color))
+                                .fill(if self.page == page { RAISED } else { SIDEBAR })
+                                .min_size(Vec2::new(48.0, 48.0));
+                        if ui.add(button).on_hover_text(label).clicked() {
+                            self.page = page;
+                        }
                         ui.add_space(7.0);
                     }
                     ui.with_layout(Layout::bottom_up(Align::Center), |ui| {
-                        if ui.add(egui::Button::new(RichText::new("＋").size(24.0).color(GREEN))
-                            .fill(SURFACE).min_size(Vec2::new(48.0, 48.0)))
-                            .on_hover_text("Open application launcher").clicked() {
+                        if ui
+                            .add(
+                                egui::Button::new(RichText::new("＋").size(24.0).color(GREEN))
+                                    .fill(SURFACE)
+                                    .min_size(Vec2::new(48.0, 48.0)),
+                            )
+                            .on_hover_text("Open application launcher")
+                            .clicked()
+                        {
                             self.launcher_open = true;
                         }
                     });
@@ -211,16 +286,30 @@ impl TerminalDesktop {
     }
 
     fn dock(&mut self, ctx: &egui::Context) {
-        egui::TopBottomPanel::bottom("desktop-dock").exact_height(82.0)
-            .frame(egui::Frame::new().fill(BG).inner_margin(egui::Margin::same(12)))
+        egui::TopBottomPanel::bottom("desktop-dock")
+            .exact_height(82.0)
+            .frame(
+                egui::Frame::new()
+                    .fill(BG)
+                    .inner_margin(egui::Margin::same(12)),
+            )
             .show(ctx, |ui| {
                 ui.vertical_centered(|ui| {
                     ui.horizontal(|ui| {
                         ui.add_space((ui.available_width() * 0.5 - 150.0).max(0.0));
-                        for app in [DesktopApp::Terminal, DesktopApp::Files, DesktopApp::Browser, DesktopApp::Settings] {
-                            let button = egui::Button::new(RichText::new(app.icon()).size(22.0).color(TEXT))
-                                .fill(SURFACE).min_size(Vec2::new(54.0, 48.0));
-                            if ui.add(button).on_hover_text(app.title()).clicked() { self.open_app(app); }
+                        for app in [
+                            DesktopApp::Terminal,
+                            DesktopApp::Files,
+                            DesktopApp::Browser,
+                            DesktopApp::Settings,
+                        ] {
+                            let button =
+                                egui::Button::new(RichText::new(app.icon()).size(22.0).color(TEXT))
+                                    .fill(SURFACE)
+                                    .min_size(Vec2::new(54.0, 48.0));
+                            if ui.add(button).on_hover_text(app.title()).clicked() {
+                                self.open_app(app);
+                            }
                             ui.add_space(8.0);
                         }
                     });
@@ -231,26 +320,52 @@ impl TerminalDesktop {
 
     fn workspace(&mut self, ctx: &egui::Context) {
         egui::CentralPanel::default()
-            .frame(egui::Frame::new().fill(BG).inner_margin(egui::Margin::same(28)))
+            .frame(
+                egui::Frame::new()
+                    .fill(BG)
+                    .inner_margin(egui::Margin::same(28)),
+            )
             .show(ctx, |ui| {
                 ui.horizontal(|ui| {
                     ui.heading(RichText::new(self.page.title()).size(25.0).color(TEXT));
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        ui.label(RichText::new(format!("WORKSPACE {:02} / {:02}", self.active_workspace, self.workspace_count))
-                            .size(11.0).color(MUTED));
+                        ui.label(
+                            RichText::new(format!(
+                                "WORKSPACE {:02} / {:02}",
+                                self.active_workspace, self.workspace_count
+                            ))
+                            .size(11.0)
+                            .color(MUTED),
+                        );
                     });
                 });
                 ui.add_space(18.0);
-                egui::Frame::new().fill(SURFACE).stroke(egui::Stroke::new(1.0, BORDER))
-                    .corner_radius(egui::CornerRadius::same(18)).inner_margin(egui::Margin::same(24))
+                egui::Frame::new()
+                    .fill(SURFACE)
+                    .stroke(egui::Stroke::new(1.0, BORDER))
+                    .corner_radius(egui::CornerRadius::same(18))
+                    .inner_margin(egui::Margin::same(24))
                     .show(ui, |ui| {
                         ui.horizontal(|ui| {
                             ui.vertical(|ui| {
-                                ui.label(RichText::new("A workspace built around your apps").size(22.0).strong().color(TEXT));
+                                ui.label(
+                                    RichText::new("A workspace built around your apps")
+                                        .size(22.0)
+                                        .strong()
+                                        .color(TEXT),
+                                );
                                 ui.add_space(6.0);
-                                ui.label(RichText::new("One shell, one visual environment, and room to grow.").size(14.0).color(MUTED));
+                                ui.label(
+                                    RichText::new(
+                                        "One shell, one visual environment, and room to grow.",
+                                    )
+                                    .size(14.0)
+                                    .color(MUTED),
+                                );
                                 ui.add_space(18.0);
-                                if ui.button("＋  Open app launcher").clicked() { self.launcher_open = true; }
+                                if ui.button("＋  Open app launcher").clicked() {
+                                    self.launcher_open = true;
+                                }
                             });
                             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                                 ui.label(RichText::new("◈").size(72.0).color(ACCENT));
@@ -259,16 +374,31 @@ impl TerminalDesktop {
                     });
                 ui.add_space(24.0);
                 ui.horizontal(|ui| {
-                    ui.label(RichText::new("PINNED APPLICATIONS").size(11.0).strong().color(MUTED));
+                    ui.label(
+                        RichText::new("PINNED APPLICATIONS")
+                            .size(11.0)
+                            .strong()
+                            .color(MUTED),
+                    );
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        if ui.small_button("View all").clicked() { self.page = Page::Apps; }
+                        if ui.small_button("View all").clicked() {
+                            self.page = Page::Apps;
+                        }
                     });
                 });
                 ui.add_space(10.0);
                 ui.horizontal_wrapped(|ui| {
-                    for app in [DesktopApp::Terminal, DesktopApp::Files, DesktopApp::Browser, DesktopApp::Settings] {
-                        egui::Frame::new().fill(SURFACE).stroke(egui::Stroke::new(1.0, BORDER))
-                            .corner_radius(egui::CornerRadius::same(14)).inner_margin(egui::Margin::same(14))
+                    for app in [
+                        DesktopApp::Terminal,
+                        DesktopApp::Files,
+                        DesktopApp::Browser,
+                        DesktopApp::Settings,
+                    ] {
+                        egui::Frame::new()
+                            .fill(SURFACE)
+                            .stroke(egui::Stroke::new(1.0, BORDER))
+                            .corner_radius(egui::CornerRadius::same(14))
+                            .inner_margin(egui::Margin::same(14))
                             .show(ui, |ui| {
                                 ui.set_min_width(205.0);
                                 ui.set_min_height(102.0);
@@ -276,35 +406,68 @@ impl TerminalDesktop {
                                     ui.label(RichText::new(app.icon()).size(25.0).color(ACCENT));
                                     ui.vertical(|ui| {
                                         ui.label(RichText::new(app.title()).strong().color(TEXT));
-                                        ui.label(RichText::new(app.description()).size(11.0).color(MUTED));
+                                        ui.label(
+                                            RichText::new(app.description())
+                                                .size(11.0)
+                                                .color(MUTED),
+                                        );
                                     });
                                 });
                                 ui.add_space(8.0);
-                                if ui.button("Open window  ↗").clicked() { self.open_app(app); }
+                                if ui.button("Open window  ↗").clicked() {
+                                    self.open_app(app);
+                                }
                             });
                     }
                 });
                 ui.add_space(22.0);
-                ui.label(RichText::new("WINDOW MANAGER").size(11.0).strong().color(MUTED));
+                ui.label(
+                    RichText::new("WINDOW MANAGER")
+                        .size(11.0)
+                        .strong()
+                        .color(MUTED),
+                );
                 ui.add_space(8.0);
                 let open_count = self.window_manager.windows().len();
-                let minimized_count = self.window_manager.windows().iter().filter(|w| w.minimized).count();
-                egui::Frame::new().fill(SURFACE).stroke(egui::Stroke::new(1.0, BORDER))
-                    .corner_radius(egui::CornerRadius::same(12)).inner_margin(egui::Margin::same(14))
+                let minimized_count = self
+                    .window_manager
+                    .windows()
+                    .iter()
+                    .filter(|w| w.minimized)
+                    .count();
+                egui::Frame::new()
+                    .fill(SURFACE)
+                    .stroke(egui::Stroke::new(1.0, BORDER))
+                    .corner_radius(egui::CornerRadius::same(12))
+                    .inner_margin(egui::Margin::same(14))
                     .show(ui, |ui| {
                         ui.horizontal(|ui| {
-                            ui.label(RichText::new(format!("{open_count} open windows")).color(TEXT));
-                            ui.label(RichText::new(format!("· {minimized_count} minimized")).color(MUTED));
+                            ui.label(
+                                RichText::new(format!("{open_count} open windows")).color(TEXT),
+                            );
+                            ui.label(
+                                RichText::new(format!("· {minimized_count} minimized"))
+                                    .color(MUTED),
+                            );
                             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                                if ui.button("＋  New terminal window").clicked() { self.open_app(DesktopApp::Terminal); }
+                                if ui.button("＋  New terminal window").clicked() {
+                                    self.open_app(DesktopApp::Terminal);
+                                }
                             });
                         });
                         if minimized_count > 0 {
-                            let items = self.window_manager.windows().iter().filter(|w| w.minimized)
-                                .map(|w| (w.id, w.app.title())).collect::<Vec<_>>();
+                            let items = self
+                                .window_manager
+                                .windows()
+                                .iter()
+                                .filter(|w| w.minimized)
+                                .map(|w| (w.id, w.app.title()))
+                                .collect::<Vec<_>>();
                             ui.horizontal_wrapped(|ui| {
                                 for (id, title) in items {
-                                    if ui.small_button(format!("Restore {title}")).clicked() { self.window_manager.restore(id); }
+                                    if ui.small_button(format!("Restore {title}")).clicked() {
+                                        self.window_manager.restore(id);
+                                    }
                                 }
                             });
                         }
@@ -316,7 +479,9 @@ impl TerminalDesktop {
         let mut closed = Vec::new();
         let mut minimized = Vec::new();
         for window in self.window_manager.windows_mut() {
-            if window.minimized { continue; }
+            if window.minimized {
+                continue;
+            }
             let mut open = window.open;
             egui::Window::new(window.app.title())
                 .id(Id::new(("terminal-desktop-window", window.id)))
@@ -359,38 +524,86 @@ impl TerminalDesktop {
                     }
                 });
             window.open = open;
-            if !open { closed.push(window.id); }
-            if window.minimized { minimized.push(window.id); }
+            if !open {
+                closed.push(window.id);
+            }
+            if window.minimized {
+                minimized.push(window.id);
+            }
         }
-        for id in minimized { self.window_manager.minimize(id); }
-        for id in closed { self.window_manager.close(id); }
+        for id in minimized {
+            self.window_manager.minimize(id);
+        }
+        for id in closed {
+            self.window_manager.close(id);
+        }
     }
 
     fn launcher(&mut self, ctx: &egui::Context) {
-        if !self.launcher_open { return; }
+        if !self.launcher_open {
+            return;
+        }
         egui::Area::new(Id::new("terminal-desktop-launcher"))
-            .order(egui::Order::Foreground).anchor(Align2::CENTER_CENTER, Vec2::ZERO)
+            .order(egui::Order::Foreground)
+            .anchor(Align2::CENTER_CENTER, Vec2::ZERO)
             .show(ctx, |ui| {
-                egui::Frame::new().fill(SURFACE).stroke(egui::Stroke::new(1.0, BORDER))
-                    .corner_radius(egui::CornerRadius::same(18)).inner_margin(egui::Margin::same(20))
+                egui::Frame::new()
+                    .fill(SURFACE)
+                    .stroke(egui::Stroke::new(1.0, BORDER))
+                    .corner_radius(egui::CornerRadius::same(18))
+                    .inner_margin(egui::Margin::same(20))
                     .show(ui, |ui| {
                         ui.set_min_width(390.0);
                         ui.horizontal(|ui| {
-                            ui.label(RichText::new("App launcher").size(19.0).strong().color(TEXT));
+                            ui.label(
+                                RichText::new("App launcher")
+                                    .size(19.0)
+                                    .strong()
+                                    .color(TEXT),
+                            );
                             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                                if ui.small_button("✕").clicked() { self.launcher_open = false; }
+                                if ui.small_button("✕").clicked() {
+                                    self.launcher_open = false;
+                                }
                             });
                         });
                         ui.add_space(10.0);
-                        ui.add(egui::TextEdit::singleline(&mut self.launcher_query)
-                            .hint_text("Search applications…").desired_width(f32::INFINITY));
+                        ui.add(
+                            egui::TextEdit::singleline(&mut self.launcher_query)
+                                .hint_text("Search applications…")
+                                .desired_width(f32::INFINITY),
+                        );
                         ui.add_space(12.0);
-                        for app in [DesktopApp::Terminal, DesktopApp::Files, DesktopApp::Browser, DesktopApp::Settings] {
-                            if !app.title().to_lowercase().contains(&self.launcher_query.to_lowercase()) { continue; }
-                            let clicked = ui.add(egui::Button::new(
-                                RichText::new(format!("{}     {}     ↗", app.icon(), app.title())).color(TEXT))
-                                .fill(RAISED).min_size(Vec2::new(350.0, 42.0))).clicked();
-                            if clicked { self.open_app(app); }
+                        for app in [
+                            DesktopApp::Terminal,
+                            DesktopApp::Files,
+                            DesktopApp::Browser,
+                            DesktopApp::Settings,
+                        ] {
+                            if !app
+                                .title()
+                                .to_lowercase()
+                                .contains(&self.launcher_query.to_lowercase())
+                            {
+                                continue;
+                            }
+                            let clicked = ui
+                                .add(
+                                    egui::Button::new(
+                                        RichText::new(format!(
+                                            "{}     {}     ↗",
+                                            app.icon(),
+                                            app.title()
+                                        ))
+                                        .color(TEXT),
+                                    )
+                                    .fill(RAISED)
+                                    .min_size(Vec2::new(350.0, 42.0)),
+                                )
+                                .clicked();
+                            if clicked {
+                                self.open_app(app);
+                            }
                         }
                     });
             });
