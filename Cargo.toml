@@ -11,5 +11,6 @@ path = "src/lib.rs"
 
 [dependencies]
 vte = "0.15"
+portable-pty = "0.9"
 
 [dev-dependencies]
