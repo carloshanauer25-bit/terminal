@@ -641,8 +641,8 @@ mod shell_parser_tests {
             parse_shell_line(r#"printf "a|b" | tr a-z A-Z > result.txt"#).expect("parse pipeline");
         assert_eq!(parsed.len(), 1);
         assert_eq!(parsed[0].len(), 2);
-        assert_eq!(parsed[0][0].arguments, ["printf", "a|b"]);
-        assert_eq!(parsed[0][1].arguments, ["tr", "a-z", "A-Z"]);
+        assert_eq!(parsed[0][0].arguments, vec!["printf".to_owned(), "a|b".to_owned()]);
+        assert_eq!(parsed[0][1].arguments, vec!["tr".to_owned(), "a-z".to_owned(), "A-Z".to_owned()]);
         let output = parsed[0][1].stdout.as_ref().expect("output redirect");
         assert_eq!(output.path, "result.txt");
         assert!(!output.append);
@@ -657,7 +657,7 @@ mod shell_parser_tests {
         let errors = parsed[0][0].stderr.as_ref().expect("error redirect");
         assert_eq!(errors.path, "errors.log");
         assert!(errors.append);
-        assert_eq!(parsed[1][0].arguments, ["pwd"]);
+        assert_eq!(parsed[1][0].arguments, vec!["pwd".to_owned()]);
     }
 
     #[test]
