@@ -257,7 +257,7 @@ impl GpuGlyphRenderer {
         let solid_uv = [white_uv, white_uv, white_uv, white_uv];
 
         for row in 0..screen.height() {
-            let Some(cells) = screen.row(row) else {
+            let Some(cells) = screen.display_row(row) else {
                 continue;
             };
             for (column, cell) in cells.iter().enumerate() {
