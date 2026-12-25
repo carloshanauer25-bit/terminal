@@ -284,7 +284,7 @@ fn execute_builtin(
         "clear" => {
             print!("\x1b[2J\x1b[H");
             let _ = std::io::stdout().flush();
-        },
+        }
         "help" => print_help(),
         "export" => {
             if let Some((name, value)) = arguments.get(1).and_then(|arg| arg.split_once('=')) {
