@@ -449,7 +449,7 @@ where
         if character == '~' && !started {
             let at_word_end = match characters.get(index + 1) {
                 None => true,
-                Some(next) => next.is_whitespace() || matches!(next, '/' | '|' | ';' | '<' | '>'),
+                Some(next) => next.is_whitespace() || matches!(*next, '/' | '|' | ';' | '<' | '>'),
             };
             if at_word_end {
                 if let Some(home) = lookup("HOME") {
