@@ -42,13 +42,28 @@ impl AppCategory {
         for (names, category) in [
             (&["Development", "IDE"][..], Self::Development),
             (&["Game"][..], Self::Game),
-            (&["Graphics", "Photography", "2DGraphics", "3DGraphics"][..], Self::Graphics),
-            (&["Network", "WebBrowser", "Email", "Chat"][..], Self::Network),
-            (&["Office", "WordProcessor", "Spreadsheet"][..], Self::Office),
-            (&["AudioVideo", "Audio", "Video", "Player"][..], Self::AudioVideo),
+            (
+                &["Graphics", "Photography", "2DGraphics", "3DGraphics"][..],
+                Self::Graphics,
+            ),
+            (
+                &["Network", "WebBrowser", "Email", "Chat"][..],
+                Self::Network,
+            ),
+            (
+                &["Office", "WordProcessor", "Spreadsheet"][..],
+                Self::Office,
+            ),
+            (
+                &["AudioVideo", "Audio", "Video", "Player"][..],
+                Self::AudioVideo,
+            ),
             (&["Education"][..], Self::Education),
             (&["System", "Settings", "Monitor"][..], Self::System),
-            (&["Utility", "TextEditor", "FileManager", "TerminalEmulator"][..], Self::Utility),
+            (
+                &["Utility", "TextEditor", "FileManager", "TerminalEmulator"][..],
+                Self::Utility,
+            ),
         ] {
             if names.iter().any(|name| categories.contains(*name)) {
                 return category;
@@ -78,7 +93,10 @@ impl DiscoveredApp {
             || self.name.to_lowercase().contains(&query)
             || self.id.to_lowercase().contains(&query)
             || self.comment.to_lowercase().contains(&query)
-            || self.keywords.iter().any(|word| word.to_lowercase().contains(&query))
+            || self
+                .keywords
+                .iter()
+                .any(|word| word.to_lowercase().contains(&query))
     }
 
     fn launch(&self) -> std::io::Result<Child> {
@@ -137,7 +155,9 @@ impl AppRegistry {
     }
 
     pub fn favorites(&self) -> impl Iterator<Item = &DiscoveredApp> {
-        self.apps.iter().filter(|app| self.favorites.contains(&app.id))
+        self.apps
+            .iter()
+            .filter(|app| self.favorites.contains(&app.id))
     }
 
     pub fn is_favorite(&self, id: &str) -> bool {
@@ -173,13 +193,17 @@ impl AppRegistry {
         match app.launch() {
             Ok(child) => {
                 let pid = child.id();
-                self.processes.push(ManagedProcess { app_id: id.to_owned(), child });
+                self.processes.push(ManagedProcess {
+                    app_id: id.to_owned(),
+                    child,
+                });
                 self.statuses.insert(id.to_owned(), AppStatus::Running);
                 Ok(pid)
             }
             Err(error) => {
                 let message = error.to_string();
-                self.statuses.insert(id.to_owned(), AppStatus::Failed(message.clone()));
+                self.statuses
+                    .insert(id.to_owned(), AppStatus::Failed(message.clone()));
                 Err(message)
             }
         }
@@ -189,34 +213,61 @@ impl AppRegistry {
         let mut finished: Vec<(usize, String, ExitCode)> = Vec::new();
         for (index, process) in self.processes.iter_mut().enumerate() {
             match process.child.try_wait() {
-                Ok(Some(status)) => finished.push((index, process.app_id.clone(), ExitCode::Exited(status.code()))),
+                Ok(Some(status)) => finished.push((
+                    index,
+                    process.app_id.clone(),
+                    ExitCode::Exited(status.code()),
+                )),
                 Ok(None) => {}
-                Err(error) => finished.push((index, process.app_id.clone(), ExitCode::Error(error.to_string()))),
+                Err(error) => finished.push((
+                    index,
+                    process.app_id.clone(),
+                    ExitCode::Error(error.to_string()),
+                )),
             }
         }
         for (index, app_id, code) in finished.into_iter().rev() {
             self.processes.remove(index);
             match code {
-                ExitCode::Exited(code) => { self.statuses.insert(app_id, AppStatus::Exited { code }); }
-                ExitCode::Error(message) => { self.statuses.insert(app_id, AppStatus::Failed(message)); }
+                ExitCode::Exited(code) => {
+                    self.statuses.insert(app_id, AppStatus::Exited { code });
+                }
+                ExitCode::Error(message) => {
+                    self.statuses.insert(app_id, AppStatus::Failed(message));
+                }
             }
         }
     }
 
     fn load_favorites(&mut self) {
-        let Some(path) = &self.favorites_path else { return };
+        let Some(path) = &self.favorites_path else {
+            return;
+        };
         if let Ok(contents) = fs::read_to_string(path) {
-            self.favorites = contents.lines().map(str::trim).filter(|id| !id.is_empty()).map(str::to_owned).collect();
+            self.favorites = contents
+                .lines()
+                .map(str::trim)
+                .filter(|id| !id.is_empty())
+                .map(str::to_owned)
+                .collect();
         }
     }
 
     fn save_favorites(&self) -> std::io::Result<()> {
-        let Some(path) = &self.favorites_path else { return Ok(()) };
-        let Some(parent) = path.parent() else { return Ok(()) };
+        let Some(path) = &self.favorites_path else {
+            return Ok(());
+        };
+        let Some(parent) = path.parent() else {
+            return Ok(());
+        };
         fs::create_dir_all(parent)?;
         let mut favorites = self.favorites.iter().collect::<Vec<_>>();
         favorites.sort();
-        let mut file = OpenOptions::new().create(true).truncate(true).write(true).open(path)?;
+        let mut file = OpenOptions::new()
+            .create(true)
+            .truncate(true)
+            .write(true)
+            .open(path)?;
         for id in favorites {
             writeln!(file, "{id}")?;
         }
@@ -238,14 +289,21 @@ fn config_directory() -> Option<PathBuf> {
 
 /// Discover visible XDG application entries. Earlier data directories win.
 pub fn discover() -> Vec<DiscoveredApp> {
-    let mut directories = data_directories().into_iter().map(|directory| directory.join("applications")).collect::<Vec<_>>();
+    let mut directories = data_directories()
+        .into_iter()
+        .map(|directory| directory.join("applications"))
+        .collect::<Vec<_>>();
     if let Some(home) = std::env::var_os("HOME") {
-        directories.push(PathBuf::from(home).join(".local/share/flatpak/exports/share/applications"));
+        directories
+            .push(PathBuf::from(home).join(".local/share/flatpak/exports/share/applications"));
     }
     directories.push(PathBuf::from("/var/lib/flatpak/exports/share/applications"));
 
     let desktops = std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default();
-    let desktops = desktops.split(':').filter(|s| !s.is_empty()).collect::<Vec<_>>();
+    let desktops = desktops
+        .split(':')
+        .filter(|s| !s.is_empty())
+        .collect::<Vec<_>>();
     let mut seen = HashSet::new();
     let mut apps = Vec::new();
 
@@ -256,8 +314,12 @@ pub fn discover() -> Vec<DiscoveredApp> {
         for path in files {
             let relative = path.strip_prefix(&directory).unwrap_or(&path);
             let id = relative.to_string_lossy().replace('/', "-");
-            if !seen.insert(id.clone()) { continue; }
-            if let Some(app) = parse_entry(&path, id, &desktops) { apps.push(app); }
+            if !seen.insert(id.clone()) {
+                continue;
+            }
+            if let Some(app) = parse_entry(&path, id, &desktops) {
+                apps.push(app);
+            }
         }
     }
     apps.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
@@ -265,22 +327,29 @@ pub fn discover() -> Vec<DiscoveredApp> {
 }
 
 fn data_directories() -> Vec<PathBuf> {
-    let home = std::env::var_os("XDG_DATA_HOME").map(PathBuf::from)
+    let home = std::env::var_os("XDG_DATA_HOME")
+        .map(PathBuf::from)
         .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/share")))
         .unwrap_or_else(|| PathBuf::from(".local/share"));
-    let system = std::env::var("XDG_DATA_DIRS").unwrap_or_else(|_| "/usr/local/share:/usr/share".into());
+    let system =
+        std::env::var("XDG_DATA_DIRS").unwrap_or_else(|_| "/usr/local/share:/usr/share".into());
     let mut result = vec![home];
     result.extend(std::env::split_paths(&system));
     result
 }
 
 fn collect_desktop_files(directory: &Path, output: &mut Vec<PathBuf>) {
-    let Ok(entries) = fs::read_dir(directory) else { return };
+    let Ok(entries) = fs::read_dir(directory) else {
+        return;
+    };
     for entry in entries.flatten() {
         let path = entry.path();
         if entry.file_type().is_ok_and(|kind| kind.is_dir()) {
             collect_desktop_files(&path, output);
-        } else if path.extension().is_some_and(|extension| extension == "desktop") {
+        } else if path
+            .extension()
+            .is_some_and(|extension| extension == "desktop")
+        {
             output.push(path);
         }
     }
@@ -296,42 +365,90 @@ fn parse_entry(path: &Path, id: String, desktops: &[&str]) -> Option<DiscoveredA
             in_entry = line == "[Desktop Entry]";
             continue;
         }
-        if !in_entry || line.is_empty() || line.starts_with('#') { continue; }
+        if !in_entry || line.is_empty() || line.starts_with('#') {
+            continue;
+        }
         if let Some((key, value)) = line.split_once('=') {
             values.insert(key.trim().to_owned(), value.trim().to_owned());
         }
     }
 
-    if values.get("Type").is_some_and(|value| value != "Application")
+    if values
+        .get("Type")
+        .is_some_and(|value| value != "Application")
         || values.get("Hidden").is_some_and(|value| value == "true")
         || values.get("NoDisplay").is_some_and(|value| value == "true")
-        || values.get("Terminal").is_some_and(|value| value == "true") {
+        || values.get("Terminal").is_some_and(|value| value == "true")
+    {
         return None;
     }
-    let only_show = values.get("OnlyShowIn").map(|v| v.split(';').filter(|s| !s.is_empty()).collect::<Vec<_>>());
-    if only_show.as_ref().is_some_and(|allowed| !desktops.is_empty() && !desktops.iter().any(|d| allowed.contains(d))) { return None; }
-    if values.get("NotShowIn").is_some_and(|hidden| desktops.iter().any(|d| hidden.split(';').any(|item| item == *d))) { return None; }
+    let only_show = values
+        .get("OnlyShowIn")
+        .map(|v| v.split(';').filter(|s| !s.is_empty()).collect::<Vec<_>>());
+    if only_show.as_ref().is_some_and(|allowed| {
+        !desktops.is_empty() && !desktops.iter().any(|d| allowed.contains(d))
+    }) {
+        return None;
+    }
+    if values.get("NotShowIn").is_some_and(|hidden| {
+        desktops
+            .iter()
+            .any(|d| hidden.split(';').any(|item| item == *d))
+    }) {
+        return None;
+    }
 
     let name = values.get("Name")?.clone();
     let mut argv = parse_exec(values.get("Exec")?, &name, path)?;
-    if argv.is_empty() { return None; }
+    if argv.is_empty() {
+        return None;
+    }
     let executable = argv.remove(0);
-    if values.get("TryExec").is_some_and(|try_exec| !program_exists(try_exec)) || !program_exists(&executable) { return None; }
+    if values
+        .get("TryExec")
+        .is_some_and(|try_exec| !program_exists(try_exec))
+        || !program_exists(&executable)
+    {
+        return None;
+    }
 
-    let category = AppCategory::from_desktop_categories(values.get("Categories").map(String::as_str).unwrap_or_default());
-    let keywords = values.get("Keywords").map(|value| value.split(';').filter(|word| !word.is_empty()).map(str::to_owned).collect()).unwrap_or_default();
+    let category = AppCategory::from_desktop_categories(
+        values
+            .get("Categories")
+            .map(String::as_str)
+            .unwrap_or_default(),
+    );
+    let keywords = values
+        .get("Keywords")
+        .map(|value| {
+            value
+                .split(';')
+                .filter(|word| !word.is_empty())
+                .map(str::to_owned)
+                .collect()
+        })
+        .unwrap_or_default();
     Some(DiscoveredApp {
-        id, name,
+        id,
+        name,
         comment: values.get("Comment").cloned().unwrap_or_default(),
         icon: values.get("Icon").cloned(),
-        executable, args: argv, source: path.to_path_buf(), category, keywords,
+        executable,
+        args: argv,
+        source: path.to_path_buf(),
+        category,
+        keywords,
     })
 }
 
 fn program_exists(program: &str) -> bool {
     let path = Path::new(program);
-    if path.components().count() > 1 { return path.is_file(); }
-    std::env::var_os("PATH").is_some_and(|paths| std::env::split_paths(&paths).any(|directory| directory.join(program).is_file()))
+    if path.components().count() > 1 {
+        return path.is_file();
+    }
+    std::env::var_os("PATH").is_some_and(|paths| {
+        std::env::split_paths(&paths).any(|directory| directory.join(program).is_file())
+    })
 }
 
 fn parse_exec(raw: &str, name: &str, desktop_file: &Path) -> Option<Vec<String>> {
@@ -341,16 +458,21 @@ fn parse_exec(raw: &str, name: &str, desktop_file: &Path) -> Option<Vec<String>>
         let mut expanded = String::new();
         let mut chars = token.chars();
         while let Some(ch) = chars.next() {
-            if ch != '%' { expanded.push(ch); continue; }
+            if ch != '%' {
+                expanded.push(ch);
+                continue;
+            }
             match chars.next()? {
                 '%' => expanded.push('%'),
                 'c' => expanded.push_str(name),
                 'k' => expanded.push_str(&desktop_file.to_string_lossy()),
-                'f' | 'F' | 'u' | 'U' | 'i' | 'd' | 'D' | 'n' | 'N' | 'v' | 'm' => {},
+                'f' | 'F' | 'u' | 'U' | 'i' | 'd' | 'D' | 'n' | 'N' | 'v' | 'm' => {}
                 _ => return None,
             }
         }
-        if !expanded.is_empty() { result.push(expanded); }
+        if !expanded.is_empty() {
+            result.push(expanded);
+        }
     }
     Some(result)
 }
@@ -362,18 +484,38 @@ fn shell_words(input: &str) -> Option<Vec<String>> {
     let mut escaped = false;
     let mut started = false;
     for ch in input.chars() {
-        if escaped { current.push(ch); escaped = false; started = true; continue; }
+        if escaped {
+            current.push(ch);
+            escaped = false;
+            started = true;
+            continue;
+        }
         match (quote, ch) {
             (Some('"'), '\\') => escaped = true,
             (Some(q), c) if c == q => quote = None,
-            (None, '"' | '\'') => { quote = Some(ch); started = true; }
+            (None, '"' | '\'') => {
+                quote = Some(ch);
+                started = true;
+            }
             (None, '\\') => escaped = true,
-            (None, c) if c.is_whitespace() => { if started { words.push(std::mem::take(&mut current)); started = false; } }
-            (_, c) => { current.push(c); started = true; }
+            (None, c) if c.is_whitespace() => {
+                if started {
+                    words.push(std::mem::take(&mut current));
+                    started = false;
+                }
+            }
+            (_, c) => {
+                current.push(c);
+                started = true;
+            }
         }
     }
-    if escaped || quote.is_some() { return None; }
-    if started { words.push(current); }
+    if escaped || quote.is_some() {
+        return None;
+    }
+    if started {
+        words.push(current);
+    }
     Some(words)
 }
 
@@ -383,20 +525,49 @@ mod tests {
 
     #[test]
     fn desktop_categories_map_to_useful_groups() {
-        assert_eq!(AppCategory::from_desktop_categories("Game;"), AppCategory::Game);
-        assert_eq!(AppCategory::from_desktop_categories("Network;WebBrowser;"), AppCategory::Network);
-        assert_eq!(AppCategory::from_desktop_categories("Unknown;"), AppCategory::Other);
+        assert_eq!(
+            AppCategory::from_desktop_categories("Game;"),
+            AppCategory::Game
+        );
+        assert_eq!(
+            AppCategory::from_desktop_categories("Network;WebBrowser;"),
+            AppCategory::Network
+        );
+        assert_eq!(
+            AppCategory::from_desktop_categories("Unknown;"),
+            AppCategory::Other
+        );
     }
 
     #[test]
     fn exec_parser_preserves_quoted_arguments_and_expands_name() {
-        let args = parse_exec("my-browser --profile \"Work Profile\" --name %c %%", "Browser", Path::new("/tmp/app.desktop")).unwrap();
-        assert_eq!(args, ["my-browser", "--profile", "Work Profile", "--name", "Browser", "%"]);
+        let args = parse_exec(
+            "my-browser --profile \"Work Profile\" --name %c %%",
+            "Browser",
+            Path::new("/tmp/app.desktop"),
+        )
+        .unwrap();
+        assert_eq!(
+            args,
+            [
+                "my-browser",
+                "--profile",
+                "Work Profile",
+                "--name",
+                "Browser",
+                "%"
+            ]
+        );
     }
 
     #[test]
     fn exec_parser_drops_file_placeholders_without_shelling_out() {
-        let args = parse_exec("viewer %f --title %c", "Image Viewer", Path::new("/tmp/viewer.desktop")).unwrap();
+        let args = parse_exec(
+            "viewer %f --title %c",
+            "Image Viewer",
+            Path::new("/tmp/viewer.desktop"),
+        )
+        .unwrap();
         assert_eq!(args, ["viewer", "--title", "Image Viewer"]);
     }
 
