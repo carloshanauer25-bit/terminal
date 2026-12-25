@@ -21,7 +21,7 @@ The terminal engine is exposed from the library crate. The standalone `terminal`
 
 The `terminal-desktop` binary uses egui/eframe as an experimental native host. It has a compact text-first workspace header, box-drawing separators, a keyboard-driven application launcher (Ctrl+Space), workspace switching, an internal window model, and a PTY-backed terminal view. The host framework is provisional; it must not dictate a conventional desktop UX or prevent a terminal-native application model.
 
-Some current app entries (Files, Browser, Settings) are placeholders. The existing terminal view is the only real app integration in the desktop prototype. The old dashboard/page implementation is not the product specification and should be removed or replaced as the terminal-native app runtime develops.
+The desktop currently has two working launch paths: Terminal opens a PTY-backed shell session, and Files starts Yazi in its own PTY. Steam is launched as an external GUI process and tracked while its launcher entry remains open; its native window is still managed by the system compositor. Browser and Settings are not yet implemented and should not be presented as working integrations. The old dashboard/page implementation is not the product specification and should be removed or replaced as the terminal-native app runtime develops.
 
 ## Application model
 
@@ -43,7 +43,7 @@ A TUI application runs as a child process in a managed PTY. The desktop provides
 
 ### GUI applications and games
 
-GUI compatibility is an important adoption feature, but it is not the default application model. The first goal is reliable discovery, launching, process supervision, and return-to-desktop behavior for external apps and games. Deeper window integration should be evaluated separately for Wayland and X11. Wayland's application isolation means arbitrary native windows cannot simply be reparented into an egui surface; any embedded mode needs a supported compositor/protocol strategy. Until then, a well-managed external window is preferable to a fake embedded view.
+GUI compatibility is an important adoption feature, but it is not the default application model. Steam is the first external-app launch proof of concept: the desktop starts the executable, keeps a child-process handle, and notices process exit. The first goal is reliable discovery, launching, process supervision, and return-to-desktop behavior for external apps and games. Deeper window integration should be evaluated separately for Wayland and X11. Wayland's application isolation means arbitrary native windows cannot simply be reparented into an egui surface; any embedded mode needs a supported compositor/protocol strategy. Until then, a well-managed external window is preferable to a fake embedded view.
 
 ### Agents
 
