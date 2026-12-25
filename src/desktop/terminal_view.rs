@@ -73,7 +73,7 @@ impl TerminalPane {
 
         egui::Frame::new()
             .fill(DEFAULT_BACKGROUND)
-            .corner_radius(egui::CornerRadius::same(10))
+            .corner_radius(egui::CornerRadius::same(0))
             .inner_margin(egui::Margin::same(12))
             .show(ui, |ui| {
                 ui.set_min_width(ui.available_width());
