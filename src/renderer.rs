@@ -355,7 +355,7 @@ impl GpuGlyphRenderer {
 
 fn color_to_rgba(color: Color, bold: bool) -> [f32; 4] {
     let value = match color {
-        Color::Default => 0xD8_D E9,
+        Color::Default => 0xD8DEE9,
         Color::Rgb { r, g, b } => (u32::from(r) << 16) | (u32::from(g) << 8) | u32::from(b),
         Color::Indexed(index) => {
             const ANSI: [u32; 16] = [
