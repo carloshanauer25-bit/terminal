@@ -290,8 +290,8 @@ mod tests {
     fn parses_scroll_region_and_scrolls_within_it() {
         let mut screen = Screen::new(4, 4, 10);
         let mut parser = Parser::new();
-        parser.advance(&mut screen, b"1111\\r\\n2222\\r\\n3333\\r\\n4444");
-        parser.advance(&mut screen, b"\\x1b[2;3r\\x1b[3;1H\\n");
+        parser.advance(&mut screen, b"1111\r\n2222\r\n3333\r\n4444");
+        parser.advance(&mut screen, b"\x1b[2;3r\x1b[3;1H\n");
 
         assert_eq!(row(&screen, 0), "1111");
         assert_eq!(row(&screen, 1), "3333");
