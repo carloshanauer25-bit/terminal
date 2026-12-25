@@ -741,10 +741,34 @@ mod tests {
         assert_eq!(line(&screen, 1), "four    ");
         assert!(screen.scroll_view_by(1));
         assert_eq!(screen.scrollback_offset(), 1);
-        assert_eq!(screen.display_row(0).unwrap().iter().map(|cell| cell.character).collect::<String>(), "two     ");
-        assert_eq!(screen.display_row(1).unwrap().iter().map(|cell| cell.character).collect::<String>(), "three   ");
+        assert_eq!(
+            screen
+                .display_row(0)
+                .unwrap()
+                .iter()
+                .map(|cell| cell.character)
+                .collect::<String>(),
+            "two     "
+        );
+        assert_eq!(
+            screen
+                .display_row(1)
+                .unwrap()
+                .iter()
+                .map(|cell| cell.character)
+                .collect::<String>(),
+            "three   "
+        );
         assert!(screen.scroll_view_by(1));
-        assert_eq!(screen.display_row(0).unwrap().iter().map(|cell| cell.character).collect::<String>(), "one     ");
+        assert_eq!(
+            screen
+                .display_row(0)
+                .unwrap()
+                .iter()
+                .map(|cell| cell.character)
+                .collect::<String>(),
+            "one     "
+        );
         assert!(screen.scroll_view_by(-1));
         assert_eq!(screen.scrollback_offset(), 1);
         assert!(screen.scroll_view_by(-20));
