@@ -6,7 +6,11 @@ pub enum Color {
     #[default]
     Default,
     Indexed(u8),
-    Rgb {\n        r: u8,\n        g: u8,\n        b: u8,\n    },
+    Rgb {
+        r: u8,
+        g: u8,
+        b: u8,
+    },
 }
 
 /// Text attributes stored with each cell.
