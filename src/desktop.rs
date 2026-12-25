@@ -681,6 +681,8 @@ impl TerminalDesktop {
         let launcher_open = self.launcher_open;
         let terminal_sessions = &mut self.terminal_sessions;
         let terminal_errors = &self.terminal_errors;
+        let external_processes = &self.external_processes;
+        let external_errors = &self.external_errors;
 
         for window in self.window_manager.windows_mut() {
             if window.minimized || window.workspace != self.active_workspace {
@@ -733,10 +735,10 @@ impl TerminalDesktop {
                             ).size(12.0).color(MUTED));
                         }
                         DesktopApp::Steam => {
-                            if let Some(error) = self.external_errors.get(&window.id) {
+                            if let Some(error) = external_errors.get(&window.id) {
                                 ui.colored_label(Color32::LIGHT_RED, format!("Could not launch Steam: {error}"));
                                 ui.label(RichText::new("Install Steam and make sure the steam command is available on PATH.").color(MUTED));
-                            } else if self.external_processes.contains_key(&window.id) {
+                            } else if external_processes.contains_key(&window.id) {
                                 ui.label(RichText::new("Steam was launched as an external graphical application.").color(TEXT));
                                 ui.label(RichText::new("Its window is managed by your system compositor; it is not embedded in this terminal surface yet.").color(MUTED));
                             } else {
