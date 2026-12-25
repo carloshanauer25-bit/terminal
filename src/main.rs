@@ -327,7 +327,6 @@ fn key_to_bytes(key: Key, shift: bool, control: bool) -> Option<Vec<u8>> {
         Key::Comma => (',', '<'),
         Key::Period => ('.', '>'),
         Key::Slash => ('/', '?'),
-        Key::Grave => ('\u{0060}', '~'),
         _ => {
             return match key {
                 Key::Enter => Some(b"\r".to_vec()),
