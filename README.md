@@ -27,7 +27,7 @@ To try the shell on its own:
 cargo run --bin oursh
 ```
 
-oursh currently supports `cd`, `pwd`, `clear`, `export`, `help`, and `exit`, plus launching external programs. Tab completes built-in commands, executables found on `PATH`, and file paths; previous commands can be suggested from history. Basic pipelines (`|`), input/output redirection (`<`, `>`, `>>`, `2>`), and command sequencing (`;`) are supported. It is an early shell, not yet a drop-in replacement for Bash or Zsh; variable expansion, scripting, and job control remain future work.
+oursh currently supports `cd`, `pwd`, `clear`, `export`, `help`, and `exit`, plus launching external programs. Tab completes built-in commands, executables found on `PATH`, and file paths; previous commands can be suggested from history. Basic external-command pipelines (`|`), input/output redirection (`<`, `>`, `>>`, `2>`), and command sequencing (`;`) are supported. Built-ins still run standalone and cannot yet be pipeline stages or redirection targets. It is an early shell, not yet a drop-in replacement for Bash or Zsh; variable expansion, scripting, and job control remain future work.
 
 ## Development
 
