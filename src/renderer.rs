@@ -73,6 +73,10 @@ pub struct GpuGlyphRenderer {
     vertex_buffer: wgpu::Buffer,
     vertex_capacity: u64,
     vertices: Vec<GlyphVertex>,
+    background_vertices: Vec<GlyphVertex>,
+    glyph_vertices: Vec<GlyphVertex>,
+    decoration_vertices: Vec<GlyphVertex>,
+    white_pixel_ready: bool,
 }
 
 impl GpuGlyphRenderer {
@@ -194,6 +198,10 @@ impl GpuGlyphRenderer {
             vertex_buffer,
             vertex_capacity,
             vertices: Vec::with_capacity(4096),
+            background_vertices: Vec::with_capacity(4096),
+            glyph_vertices: Vec::with_capacity(4096),
+            decoration_vertices: Vec::with_capacity(1024),
+            white_pixel_ready: false,
         }
     }
 
@@ -211,12 +219,77 @@ impl GpuGlyphRenderer {
         let width = pixel_width.max(1) as f32;
         let height = pixel_height.max(1) as f32;
         self.vertices.clear();
+        self.background_vertices.clear();
+        self.glyph_vertices.clear();
+        self.decoration_vertices.clear();
+
+        if !self.white_pixel_ready {
+            queue.write_texture(
+                wgpu::ImageCopyTexture {
+                    texture: &self.atlas,
+                    mip_level: 0,
+                    origin: wgpu::Origin3d { x: 0, y: 0, z: 0 },
+                    aspect: wgpu::TextureAspect::All,
+                },
+                &[255],
+                wgpu::ImageDataLayout {
+                    offset: 0,
+                    bytes_per_row: Some(1),
+                    rows_per_image: Some(1),
+                },
+                wgpu::Extent3d {
+                    width: 1,
+                    height: 1,
+                    depth_or_array_layers: 1,
+                },
+            );
+            self.white_pixel_ready = true;
+        }
+
+        let white_uv = 0.5 / ATLAS_SIZE as f32;
+        let solid_uv = [white_uv, white_uv, white_uv, white_uv];
 
         for row in 0..screen.height() {
             let Some(cells) = screen.row(row) else {
                 continue;
             };
             for (column, cell) in cells.iter().enumerate() {
+                let mut style = cell.style;
+                if style.inverse {
+                    std::mem::swap(&mut style.foreground, &mut style.background);
+                }
+
+                let cell_x = column as f32 * CELL_WIDTH as f32;
+                let cell_y = row as f32 * CELL_HEIGHT as f32;
+                let cell_pixel_width = CELL_WIDTH * usize::from(cell.width.max(1));
+                let background = color_to_rgba(style.background, false, false);
+                push_quad(
+                    &mut self.background_vertices,
+                    cell_x,
+                    cell_y,
+                    cell_x + cell_pixel_width as f32,
+                    cell_y + CELL_HEIGHT as f32,
+                    solid_uv,
+                    background,
+                    width,
+                    height,
+                );
+
+                let foreground = color_to_rgba(style.foreground, style.bold, true);
+                if style.underline {
+                    push_quad(
+                        &mut self.decoration_vertices,
+                        cell_x,
+                        cell_y + CELL_HEIGHT as f32 - 1.0,
+                        cell_x + cell_pixel_width as f32,
+                        cell_y + CELL_HEIGHT as f32,
+                        solid_uv,
+                        foreground,
+                        width,
+                        height,
+                    );
+                }
+
                 if cell.width == 0 || cell.character == ' ' || cell.character.is_control() {
                     continue;
                 }
@@ -228,60 +301,51 @@ impl GpuGlyphRenderer {
                     continue;
                 }
 
-                let mut style = cell.style;
-                if style.inverse {
-                    std::mem::swap(&mut style.foreground, &mut style.background);
-                }
-                let color = color_to_rgba(style.foreground, style.bold);
-                let cell_pixel_width = CELL_WIDTH * usize::from(cell.width);
                 let glyph_offset = cell_pixel_width.saturating_sub(glyph.width as usize) / 2;
-                let x = column as f32 * CELL_WIDTH as f32 + glyph.xmin as f32 + glyph_offset as f32;
-                let baseline = row as f32 * CELL_HEIGHT as f32 + CELL_HEIGHT as f32 - 3.0;
+                let x = cell_x + glyph.xmin as f32 + glyph_offset as f32;
+                let baseline = cell_y + CELL_HEIGHT as f32 - 3.0;
                 let y = baseline - glyph.height as f32 - glyph.ymin as f32;
-                let x0 = x * 2.0 / width - 1.0;
-                let x1 = (x + glyph.width as f32) * 2.0 / width - 1.0;
-                let y0 = 1.0 - y * 2.0 / height;
-                let y1 = 1.0 - (y + glyph.height as f32) * 2.0 / height;
                 let u0 = glyph.atlas_x as f32 / ATLAS_SIZE as f32;
                 let v0 = glyph.atlas_y as f32 / ATLAS_SIZE as f32;
                 let u1 = (glyph.atlas_x + glyph.width) as f32 / ATLAS_SIZE as f32;
                 let v1 = (glyph.atlas_y + glyph.height) as f32 / ATLAS_SIZE as f32;
 
-                self.vertices.extend_from_slice(&[
-                    GlyphVertex {
-                        position: [x0, y0],
-                        uv: [u0, v0],
-                        color,
-                    },
-                    GlyphVertex {
-                        position: [x0, y1],
-                        uv: [u0, v1],
-                        color,
-                    },
-                    GlyphVertex {
-                        position: [x1, y0],
-                        uv: [u1, v0],
-                        color,
-                    },
-                    GlyphVertex {
-                        position: [x1, y0],
-                        uv: [u1, v0],
-                        color,
-                    },
-                    GlyphVertex {
-                        position: [x0, y1],
-                        uv: [u0, v1],
-                        color,
-                    },
-                    GlyphVertex {
-                        position: [x1, y1],
-                        uv: [u1, v1],
-                        color,
-                    },
-                ]);
+                push_quad(
+                    &mut self.glyph_vertices,
+                    x,
+                    y,
+                    x + glyph.width as f32,
+                    y + glyph.height as f32,
+                    [u0, v0, u1, v1],
+                    foreground,
+                    width,
+                    height,
+                );
             }
         }
 
+        if screen.cursor_visible() {
+            let cursor = screen.cursor();
+            if cursor.column < screen.width() && cursor.row < screen.height() {
+                let x = cursor.column as f32 * CELL_WIDTH as f32;
+                let y = cursor.row as f32 * CELL_HEIGHT as f32;
+                push_quad(
+                    &mut self.decoration_vertices,
+                    x,
+                    y,
+                    x + 2.0,
+                    y + CELL_HEIGHT as f32,
+                    solid_uv,
+                    [0.88, 0.91, 0.96, 0.9],
+                    width,
+                    height,
+                );
+            }
+        }
+
+        self.vertices.extend_from_slice(&self.background_vertices);
+        self.vertices.extend_from_slice(&self.glyph_vertices);
+        self.vertices.extend_from_slice(&self.decoration_vertices);
         if self.vertices.is_empty() {
             return;
         }
@@ -300,12 +364,17 @@ impl GpuGlyphRenderer {
         queue.write_buffer(&self.vertex_buffer, 0, bytes);
 
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-            label: Some("terminal-glyph-pass"),
+            label: Some("terminal-cell-and-glyph-pass"),
             color_attachments: &[Some(wgpu::RenderPassColorAttachment {
                 view: target,
                 resolve_target: None,
                 ops: wgpu::Operations {
-                    load: wgpu::LoadOp::Load,
+                    load: wgpu::LoadOp::Clear(wgpu::Color {
+                        r: 0.063,
+                        g: 0.075,
+                        b: 0.106,
+                        a: 1.0,
+                    }),
                     store: wgpu::StoreOp::Store,
                 },
             })],
@@ -378,9 +447,60 @@ impl GpuGlyphRenderer {
     }
 }
 
-fn color_to_rgba(color: Color, bold: bool) -> [f32; 4] {
+fn push_quad(
+    vertices: &mut Vec<GlyphVertex>,
+    left: f32,
+    top: f32,
+    right: f32,
+    bottom: f32,
+    uv: [f32; 4],
+    color: [f32; 4],
+    viewport_width: f32,
+    viewport_height: f32,
+) {
+    let x0 = left * 2.0 / viewport_width - 1.0;
+    let x1 = right * 2.0 / viewport_width - 1.0;
+    let y0 = 1.0 - top * 2.0 / viewport_height;
+    let y1 = 1.0 - bottom * 2.0 / viewport_height;
+    let [u0, v0, u1, v1] = uv;
+
+    vertices.extend_from_slice(&[
+        GlyphVertex {
+            position: [x0, y0],
+            uv: [u0, v0],
+            color,
+        },
+        GlyphVertex {
+            position: [x0, y1],
+            uv: [u0, v1],
+            color,
+        },
+        GlyphVertex {
+            position: [x1, y0],
+            uv: [u1, v0],
+            color,
+        },
+        GlyphVertex {
+            position: [x1, y0],
+            uv: [u1, v0],
+            color,
+        },
+        GlyphVertex {
+            position: [x0, y1],
+            uv: [u0, v1],
+            color,
+        },
+        GlyphVertex {
+            position: [x1, y1],
+            uv: [u1, v1],
+            color,
+        },
+    ]);
+}
+
+fn color_to_rgba(color: Color, bold: bool, foreground: bool) -> [f32; 4] {
     let value = match color {
-        Color::Default => 0xD8DEE9,
+        Color::Default => if foreground { 0xD8DEE9 } else { 0x10131B },
         Color::Rgb { r, g, b } => (u32::from(r) << 16) | (u32::from(g) << 8) | u32::from(b),
         Color::Indexed(index) => {
             const ANSI: [u32; 16] = [
@@ -389,7 +509,7 @@ fn color_to_rgba(color: Color, bold: bool) -> [f32; 4] {
             ];
             match index {
                 0..=15 => {
-                    ANSI[if bold && index < 8 {
+                    ANSI[if foreground && bold && index < 8 {
                         index as usize + 8
                     } else {
                         index as usize
