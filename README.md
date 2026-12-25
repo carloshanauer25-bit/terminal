@@ -12,7 +12,7 @@ The project includes:
 - A terminal screen model, incremental VT parser, and PTY session layer.
 - A native winit terminal frontend with a wgpu-backed surface and GPU glyph renderer.
 - **oursh**, an interactive Rust shell with a two-line prompt, directory and Git context, persistent history, command/path completion, history suggestions, and starter built-ins.
-- **Terminal Desktop**, an early native shell prototype built with egui/eframe: navigation rail, app launcher, dock, workspace indicator, and an in-process window manager prototype.
+- **Terminal Desktop**, an early native shell built with egui/eframe: navigation rail, app launcher, dock, four workspaces, and an in-process window manager. Its Terminal app window now starts a real PTY session and renders the terminal screen inside the desktop window.
 
 ## Running the applications
 
@@ -50,7 +50,9 @@ oursh currently supports `cd`, `pwd`, `clear`, `export`, `help`, and `exit`, plu
 
 Terminal Desktop is being built as a host application, not as a replacement for the current desktop environment during early development.
 
-The first prototype establishes a visual shell, application launcher, dock, workspace affordances, and an internal window model for opening, minimizing, restoring, and closing app windows inside one host window. The current Terminal, Files, Browser, and Settings windows are placeholders. The terminal engine is not yet embedded, and arbitrary native applications are not yet rendered inside it.
+The shell includes a navigation rail, search launcher, dock, four workspaces, and an internal window manager with open, focus, minimize, restore, close, and workspace assignment. Windows are movable and resizable inside the host surface. Use Ctrl+Alt+Left/Right to switch workspaces.
+
+The Terminal app window now mounts the reusable terminal model and PTY directly inside the desktop window. It launches the bundled `oursh` executable when available (otherwise the configured system shell), forwards text and common special keys, resizes the PTY with the window, and renders cell foreground/background colors and the cursor. This is the first embedded application view; terminal selection, clipboard, mouse reporting, and complete VT input coverage still need work. Files, Browser, and Settings remain early UI shells. Arbitrary native applications are not yet rendered inside the desktop.
 
 The next major proof is to mount the real terminal view on demand, then integrate one graphical application with responsive input without spawning a separate OS window. See [the architecture notes](docs/ARCHITECTURE.md).
 
