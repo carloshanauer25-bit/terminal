@@ -17,7 +17,6 @@ use winit::window::{Window, WindowAttributes};
 
 const CELL_WIDTH: usize = 10;
 const CELL_HEIGHT: usize = 20;
-const FONT_SIZE: f32 = 16.0;
 const SCROLLBACK_LIMIT: usize = 10_000;
 
 fn main() -> Result<(), Box<dyn Error>> {
