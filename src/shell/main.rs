@@ -229,7 +229,11 @@ fn execute(line: &str, previous_directory: &mut PathBuf) -> Result<ShellAction, 
                     suggestion.green().bold()
                 );
             } else {
-                eprintln!("{} command '{}' was not found", "oursh:".red().bold(), command);
+                eprintln!(
+                    "{} command '{}' was not found",
+                    "oursh:".red().bold(),
+                    command
+                );
             }
             continue;
         }
@@ -302,7 +306,6 @@ fn is_builtin(name: &str) -> bool {
         "cd" | "pwd" | "clear" | "export" | "help" | "exit" | "quit"
     )
 }
-
 
 /// Correct only well-known, unambiguous keyboard transpositions/typos.
 /// Unknown commands are suggested rather than silently rewritten.
