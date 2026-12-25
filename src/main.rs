@@ -1,4 +1,3 @@
-use std::collections::HashMap;
 use std::error::Error;
 use std::fs;
 use std::path::Path;
@@ -8,6 +7,8 @@ use std::time::{Duration, Instant};
 use fontdue::{Font, FontSettings};
 use pixels::{Pixels, SurfaceTexture};
 use terminal::{Color, Screen, Terminal};
+mod renderer;
+use renderer::GpuGlyphRenderer;
 use winit::dpi::PhysicalSize;
 use winit::event::{ElementState, Event, WindowEvent};
 use winit::event_loop::{ControlFlow, EventLoop};
@@ -18,7 +19,6 @@ const CELL_WIDTH: usize = 10;
 const CELL_HEIGHT: usize = 20;
 const FONT_SIZE: f32 = 16.0;
 const SCROLLBACK_LIMIT: usize = 10_000;
-const GLYPH_CACHE_LIMIT: usize = 4_096;
 
 fn main() -> Result<(), Box<dyn Error>> {
     let font = load_font()?;
@@ -41,8 +41,9 @@ fn main() -> Result<(), Box<dyn Error>> {
     let surface = SurfaceTexture::new(size.width, size.height, window.clone());
     let mut pixels = Pixels::new(size.width, size.height, surface)?;
     let mut pixel_width = size.width as usize;
+    let mut pixel_height = size.height as usize;
     let mut modifiers = ModifiersState::empty();
-    let mut glyph_cache = HashMap::with_capacity(256);
+    let mut glyph_renderer = GpuGlyphRenderer::new(pixels.device(), pixels.surface_texture_format());
     let shell = bundled_shell();
     let mut terminal = if let Some(shell) = shell {
         Terminal::spawn(
@@ -67,6 +68,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             WindowEvent::Resized(size) => {
                 if size.width > 0 && size.height > 0 {
                     pixel_width = size.width as usize;
+                    pixel_height = size.height as usize;
                     if pixels.resize_surface(size.width, size.height).is_ok()
                         && pixels.resize_buffer(size.width, size.height).is_ok()
                     {
@@ -94,14 +96,24 @@ fn main() -> Result<(), Box<dyn Error>> {
             }
             WindowEvent::RedrawRequested => {
                 let _ = terminal.process_output();
-                render(
-                    pixels.frame_mut(),
-                    pixel_width,
-                    terminal.screen(),
-                    &font,
-                    &mut glyph_cache,
-                );
-                if pixels.render().is_err() {
+                render(pixels.frame_mut(), pixel_width, terminal.screen());
+                if pixels
+                    .render_with(|encoder, render_target, context| {
+                        context.scaling_renderer.render(encoder, render_target);
+                        glyph_renderer.render(
+                            encoder,
+                            render_target,
+                            &context.device,
+                            &context.queue,
+                            terminal.screen(),
+                            &font,
+                            pixel_width,
+                            pixel_height,
+                        );
+                        Ok(())
+                    })
+                    .is_err()
+                {
                     target.exit();
                 }
             }
@@ -170,13 +182,7 @@ fn font_candidates() -> Vec<&'static str> {
     Vec::new()
 }
 
-fn render(
-    frame: &mut [u8],
-    width: usize,
-    screen: &Screen,
-    font: &Font,
-    glyph_cache: &mut HashMap<char, (fontdue::Metrics, Vec<u8>)>,
-) {
+fn render(frame: &mut [u8], width: usize, screen: &Screen) {
     for pixel in frame.chunks_exact_mut(4) {
         pixel.copy_from_slice(&[16, 19, 27, 255]);
     }
@@ -197,34 +203,6 @@ fn render(
             let y = row * CELL_HEIGHT;
             fill_rect(frame, width, x, y, CELL_WIDTH, CELL_HEIGHT, background);
 
-            if cell.character != ' ' && !cell.character.is_control() {
-                if glyph_cache.len() >= GLYPH_CACHE_LIMIT
-                    && !glyph_cache.contains_key(&cell.character)
-                {
-                    glyph_cache.clear();
-                }
-                let (metrics, bitmap) = glyph_cache
-                    .entry(cell.character)
-                    .or_insert_with(|| font.rasterize(cell.character, FONT_SIZE));
-                let baseline = y as i32 + CELL_HEIGHT as i32 - 3;
-                let glyph_x = x as i32 + metrics.xmin;
-                let glyph_y = baseline - metrics.height as i32 - metrics.ymin;
-                for gy in 0..metrics.height {
-                    for gx in 0..metrics.width {
-                        let alpha = bitmap[gy * metrics.width + gx];
-                        if alpha != 0 {
-                            blend_pixel(
-                                frame,
-                                width,
-                                glyph_x + gx as i32,
-                                glyph_y + gy as i32,
-                                foreground,
-                                alpha,
-                            );
-                        }
-                    }
-                }
-            }
             if style.underline {
                 fill_rect(
                     frame,
@@ -271,21 +249,6 @@ fn fill_rect(
             frame[index + 2] = color as u8;
             frame[index + 3] = 255;
         }
-    }
-}
-
-fn blend_pixel(frame: &mut [u8], width: usize, x: i32, y: i32, color: u32, alpha: u8) {
-    let height = frame.len() / 4 / width;
-    if x < 0 || y < 0 || x as usize >= width || y as usize >= height {
-        return;
-    }
-    let index = (y as usize * width + x as usize) * 4;
-    let a = u32::from(alpha);
-    let inverse = 255 - a;
-    for (offset, shift) in [(0, 16), (1, 8), (2, 0)] {
-        let foreground = (color >> shift) & 0xff;
-        let background = u32::from(frame[index + offset]);
-        frame[index + offset] = ((foreground * a + background * inverse) / 255) as u8;
     }
 }
 
