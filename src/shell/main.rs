@@ -775,7 +775,7 @@ mod shell_parser_tests {
 
     #[test]
     fn expands_variables_respecting_quotes_and_escaped_dollars() {
-        let tokens = lex_shell_line_with(r#"echo "$HOME" '$HOME' \\$HOME ${HOME}"#, |name| {
+        let tokens = lex_shell_line_with(r#"echo "$HOME" '$HOME' \$HOME ${HOME}"#, |name| {
             (name == "HOME").then(|| "/home/test user".to_owned())
         })
         .expect("lex variable expansions");
