@@ -736,8 +736,8 @@ mod tests {
         let mut screen = Screen::new(8, 2, 10);
         screen.write_text("one\r\ntwo\r\nthree\r\nfour");
 
-        assert_eq!(line(&screen, 0), "three  ");
-        assert_eq!(line(&screen, 1), "four   ");
+        assert_eq!(line(&screen, 0), "three   ");
+        assert_eq!(line(&screen, 1), "four    ");
         assert!(screen.scroll_view_by(1));
         assert_eq!(screen.scrollback_offset(), 1);
         assert_eq!(screen.display_row(0).unwrap().iter().map(|cell| cell.character).collect::<String>(), "two     ");
