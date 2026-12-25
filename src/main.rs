@@ -288,16 +288,32 @@ fn key_to_bytes(key: Key, shift: bool, control: bool) -> Option<Vec<u8>> {
         Key::Y => 'y',
         Key::Z => 'z',
         Key::Key0 => {
-            if shift { ')' } else { '0' }
+            if shift {
+                ')'
+            } else {
+                '0'
+            }
         }
         Key::Key1 => {
-            if shift { '!' } else { '1' }
+            if shift {
+                '!'
+            } else {
+                '1'
+            }
         }
         Key::Key2 => {
-            if shift { '@' } else { '2' }
+            if shift {
+                '@'
+            } else {
+                '2'
+            }
         }
         Key::Key3 => {
-            if shift { '#' } else { '3' }
+            if shift {
+                '#'
+            } else {
+                '3'
+            }
         }
         Key::Key4 => {
             if shift { '
@@ -337,19 +353,39 @@ fn key_to_bytes(key: Key, shift: bool, control: bool) -> Option<Vec<u8>> {
  } else { '4' }
         }
         Key::Key5 => {
-            if shift { '%' } else { '5' }
+            if shift {
+                '%'
+            } else {
+                '5'
+            }
         }
         Key::Key6 => {
-            if shift { '^' } else { '6' }
+            if shift {
+                '^'
+            } else {
+                '6'
+            }
         }
         Key::Key7 => {
-            if shift { '&' } else { '7' }
+            if shift {
+                '&'
+            } else {
+                '7'
+            }
         }
         Key::Key8 => {
-            if shift { '*' } else { '8' }
+            if shift {
+                '*'
+            } else {
+                '8'
+            }
         }
         Key::Key9 => {
-            if shift { '(' } else { '9' }
+            if shift {
+                '('
+            } else {
+                '9'
+            }
         }
         Key::Space => ' ',
         _ => return match key {
