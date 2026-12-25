@@ -795,15 +795,13 @@ mod shell_parser_tests {
 
     #[test]
     fn expands_tilde_without_reparsing_operator_characters_in_values() {
-        let tokens = lex_shell_line_with(
-            r#"cat ~/file "~/literal" $PIPE"#,
-            |name| match name {
+        let tokens =
+            lex_shell_line_with(r#"cat ~/file "~/literal" $PIPE"#, |name| match name {
                 "HOME" => Some("/home/test".to_owned()),
                 "PIPE" => Some("left|right".to_owned()),
                 _ => None,
-            },
-        )
-        .expect("lex home and pipe value");
+            })
+            .expect("lex home and pipe value");
 
         assert_eq!(
             tokens,
