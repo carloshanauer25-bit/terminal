@@ -280,13 +280,32 @@ fn rgb(color: Color, foreground: bool, bold: bool) -> u32 {
 
 fn key_to_bytes(key: Key, shift: bool, control: bool) -> Option<Vec<u8>> {
     let character = match key {
-        Key::A => 'a', Key::B => 'b', Key::C => 'c', Key::D => 'd',
-        Key::E => 'e', Key::F => 'f', Key::G => 'g', Key::H => 'h',
-        Key::I => 'i', Key::J => 'j', Key::K => 'k', Key::L => 'l',
-        Key::M => 'm', Key::N => 'n', Key::O => 'o', Key::P => 'p',
-        Key::Q => 'q', Key::R => 'r', Key::S => 's', Key::T => 't',
-        Key::U => 'u', Key::V => 'v', Key::W => 'w', Key::X => 'x',
-        Key::Y => 'y', Key::Z => 'z',
+        Key::A => 'a',
+        Key::B => 'b',
+        Key::C => 'c',
+        Key::D => 'd',
+        Key::E => 'e',
+        Key::F => 'f',
+        Key::G => 'g',
+        Key::H => 'h',
+        Key::I => 'i',
+        Key::J => 'j',
+        Key::K => 'k',
+        Key::L => 'l',
+        Key::M => 'm',
+        Key::N => 'n',
+        Key::O => 'o',
+        Key::P => 'p',
+        Key::Q => 'q',
+        Key::R => 'r',
+        Key::S => 's',
+        Key::T => 't',
+        Key::U => 'u',
+        Key::V => 'v',
+        Key::W => 'w',
+        Key::X => 'x',
+        Key::Y => 'y',
+        Key::Z => 'z',
         Key::Key0 => if shift { ')' } else { '0' },
         Key::Key1 => if shift { '!' } else { '1' },
         Key::Key2 => if shift { '@' } else { '2' },
@@ -298,32 +317,54 @@ fn key_to_bytes(key: Key, shift: bool, control: bool) -> Option<Vec<u8>> {
         Key::Key8 => if shift { '*' } else { '8' },
         Key::Key9 => if shift { '(' } else { '9' },
         Key::Space => ' ',
-        Key::Minus => if shift { '_' } else { '-' },
-        Key::Equal => if shift { '+' } else { '=' },
-        Key::LeftBracket => if shift { '{' } else { '[' },
-        Key::RightBracket => if shift { '}' } else { ']' },
-        Key::Backslash => if shift { '|' } else { '\\' },
-        Key::Semicolon => if shift { ':' } else { ';' },
-        Key::Apostrophe => if shift { '"' } else { '\'' },
-        Key::Comma => if shift { '<' } else { ',' },
-        Key::Period => if shift { '>' } else { '.' },
-        Key::Slash => if shift { '?' } else { '/' },
-        Key::Grave => if shift { '~' } else { '\u{0060}' },
+        Key::Minus => {
+            if shift { '_' } else { '-' }
+        }
+        Key::Equal => {
+            if shift { '+' } else { '=' }
+        }
+        Key::LeftBracket => {
+            if shift { '{' } else { '[' }
+        }
+        Key::RightBracket => {
+            if shift { '}' } else { ']' }
+        }
+        Key::Backslash => {
+            if shift { '|' } else { '\\' }
+        }
+        Key::Semicolon => {
+            if shift { ':' } else { ';' }
+        }
+        Key::Apostrophe => {
+            if shift { '"' } else { '\'' }
+        }
+        Key::Comma => {
+            if shift { '<' } else { ',' }
+        }
+        Key::Period => {
+            if shift { '>' } else { '.' }
+        }
+        Key::Slash => {
+            if shift { '?' } else { '/' }
+        }
+        Key::Grave => {
+            if shift { '~' } else { '\u{0060}' }
+        }
         _ => {
             return match key {
-                Key::Enter => Some(b"\r".to_vec()),
+                Key::Enter => Some(b"\\r".to_vec()),
                 Key::Backspace => Some(vec![0x7f]),
-                Key::Tab => Some(b"\t".to_vec()),
+                Key::Tab => Some(b"\\t".to_vec()),
                 Key::Escape => Some(vec![0x1b]),
-                Key::Up => Some(b"\x1b[A".to_vec()),
-                Key::Down => Some(b"\x1b[B".to_vec()),
-                Key::Right => Some(b"\x1b[C".to_vec()),
-                Key::Left => Some(b"\x1b[D".to_vec()),
-                Key::Home => Some(b"\x1b[H".to_vec()),
-                Key::End => Some(b"\x1b[F".to_vec()),
-                Key::Delete => Some(b"\x1b[3~".to_vec()),
-                Key::PageUp => Some(b"\x1b[5~".to_vec()),
-                Key::PageDown => Some(b"\x1b[6~".to_vec()),
+                Key::Up => Some(b"\\x1b[A".to_vec()),
+                Key::Down => Some(b"\\x1b[B".to_vec()),
+                Key::Right => Some(b"\\x1b[C".to_vec()),
+                Key::Left => Some(b"\\x1b[D".to_vec()),
+                Key::Home => Some(b"\\x1b[H".to_vec()),
+                Key::End => Some(b"\\x1b[F".to_vec()),
+                Key::Delete => Some(b"\\x1b[3~".to_vec()),
+                Key::PageUp => Some(b"\\x1b[5~".to_vec()),
+                Key::PageDown => Some(b"\\x1b[6~".to_vec()),
                 _ => None,
             };
         }
