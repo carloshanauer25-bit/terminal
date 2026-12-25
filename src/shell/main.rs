@@ -378,35 +378,6 @@ fn command_exists(command: &str) -> bool {
         .any(|directory| directory.join(command).is_file())
 }
 
-fn suggest_command(command: &str) -> Option<String> {
-    let mut matches = available_commands()
-        .into_iter()
-        .map(|candidate| (edit_distance(command, &candidate), candidate))
-        .filter(|(distance, _)| *distance <= 2)
-        .collect::<Vec<_>>();
-    matches.sort_by(|left, right| left.0.cmp(&right.0).then_with(|| left.1.cmp(&right.1)));
-    let best = matches.first()?;
-    if matches.get(1).is_some_and(|next| next.0 == best.0) {
-        return None;
-    }
-    Some(best.1.clone())
-}
-
-fn edit_distance(left: &str, right: &str) -> usize {
-    let right = right.chars().collect::<Vec<_>>();
-    let mut previous = (0..=right.len()).collect::<Vec<_>>();
-    for (row, left_char) in left.chars().enumerate() {
-        let mut current = vec![row + 1; right.len() + 1];
-        for (column, right_char) in right.iter().enumerate() {
-            current[column + 1] = (previous[column + 1] + 1)
-                .min(current[column] + 1)
-                .min(previous[column] + usize::from(left_char != *right_char));
-        }
-        previous = current;
-    }
-    previous[right.len()]
-}
-
 fn parse_shell_line(line: &str) -> Result<Vec<Vec<CommandSpec>>, String> {
     let tokens = lex_shell_line(line)?;
     if tokens.is_empty() {
