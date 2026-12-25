@@ -332,7 +332,7 @@ impl GpuGlyphRenderer {
             }
         }
 
-        if screen.cursor_visible() {
+        if screen.cursor_visible() && screen.scrollback_offset() == 0 {
             let cursor = screen.cursor();
             if cursor.column < screen.width() && cursor.row < screen.height() {
                 let x = cursor.column as f32 * CELL_WIDTH as f32;
