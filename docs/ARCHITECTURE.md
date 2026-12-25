@@ -1,32 +1,47 @@
 # Architecture
 
-The terminal is being developed as an embeddable terminal component first. It is not the desktop shell, window manager, browser, or application launcher. The current `src/main.rs` winit window is a standalone development frontend used to test the engine; the final software host will own the window and mount a terminal view only when the user opens one.
+The project has two cooperating parts: a reusable terminal engine and a desktop host application. Terminal Desktop is initially an ordinary application window launched from the user's existing desktop environment. It must not modify login sessions, replace Niri, install or start a compositor, or enable autostart during this prototype phase.
 
-## Planned boundaries
+## Major boundaries
 
-- **Host/view boundary** — a reusable terminal view that receives the host's window, GPU device/queue, and input events. The standalone `main.rs` is only a test frontend.
-- **Window and input** — keyboard, mouse, focus, and resize translation independent from terminal semantics.
-- **Renderer** — GPU cell and glyph rendering with a cached texture atlas, shader, and geometry for backgrounds, underlines, and cursor; independent from terminal semantics.
-- **Terminal model** — visible screen, cursor and visibility state, cell attributes, primary/alternate buffers, and scrollback.
-- **VT parser** — incremental parsing of control sequences and dispatch into the terminal model.
-- **PTY/session** — launches the user's shell, transports bytes in both directions, and handles child-process lifecycle.
-- **Platform layer** — Linux first, with platform-specific PTY and window details isolated behind interfaces.
-
-## Milestones
-
-1. Establish a small, testable screen model.
-2. Add VT parsing and implement common control-sequence behavior.
-3. Connect a PTY and launch the user's configured shell.
-4. Add the native window and GPU text renderer.
-5. Validate interactive shell use, resizing, input, and common terminal applications.
-6. Add advanced compatibility such as Unicode grapheme widths, mouse reporting, clipboard support, and the Kitty graphics protocol.
+- **Terminal engine** — terminal model, VT parser, PTY/session, input translation, and terminal rendering. It should be mountable by another host and instantiated only when the user opens a terminal view.
+- **Desktop host** — owns the main native window, event loop, GPU/UI context, application lifecycle, and desktop-level state.
+- **Desktop shell** — panels, app launcher, dock, workspace switcher, status area, and visual theme.
+- **Internal window manager** — tracks app windows, focus, stacking, minimize/restore, close, geometry, and workspace assignment inside the host surface. These are not native OS windows.
+- **Application rendering** — a bridge for embedding application content and forwarding input. The first proof should embed one graphical app without creating an independent OS window.
+- **Platform integration** — Linux-first capabilities that can be added after the application-host prototype is reliable.
 
 ## Current implementation
 
+The terminal engine is exposed from the library crate. The standalone `terminal` binary remains a development frontend that owns a winit window and launches `oursh` as the child process inside its PTY.
+
+The new `terminal-desktop` binary uses egui/eframe to open a separate native host window. The first shell prototype includes a left navigation rail, top status/search bar, application launcher, bottom dock, workspace indicators, and an internal window model with open, minimize, restore, and close operations. Placeholder app windows are intentionally not finished integrations.
+
+The internal window model is separate from the native Niri window manager. Niri continues to manage the one Terminal Desktop host window like any other application.
+
+## Integration sequence
+
+1. Keep Terminal Desktop launchable as a regular application on Niri.
+2. Extract a reusable terminal view from the standalone terminal frontend. The host should own the window and GPU/UI lifecycle; opening a terminal should create the terminal view and launch `oursh` as its PTY child.
+3. Prove one graphical application can be rendered inside the desktop surface with responsive input and no unwanted separate OS window. Select a suitable embedding/runtime technology based on the first target application rather than assuming the terminal graphics protocol can embed arbitrary native apps.
+4. Grow the internal window manager: focus and stacking, move/resize, tiling/floating modes, workspaces, shortcuts, and lifecycle.
+5. Add real app integrations, settings, and customization.
+6. Only after repeated real-machine validation should deeper compositor/session integration be considered.
+
+## Terminal engine details
+
 The screen model supports basic text placement, cursor movement and visibility, cell styles, single- and double-width Unicode cells, resizing, wrapping, erasing, scrolling, bounded scrollback, primary/alternate buffers, consistent resizing while the alternate buffer is active, and configurable scrolling regions. Combining marks and grapheme shaping remain incomplete.
 
-The PTY/session layer uses `portable-pty` to launch a shell, forward input, stream output through a channel, report child exit, and propagate terminal resizes. A headless Terminal orchestration type now connects the PTY, incremental VT parser, and screen model. Its non-blocking process_output method drains available PTY bytes and applies them to the screen; callers can send input, resize, inspect the screen, and poll child exit.
+The PTY/session layer uses `portable-pty` to launch a shell, forward input, stream output through a channel, report child exit, and propagate terminal resizes. A headless Terminal orchestration type connects the PTY, incremental VT parser, and screen model. Its non-blocking `process_output` method drains available PTY bytes and applies them to the screen.
 
-The VT parser uses the `vte` crate for incremental escape-sequence parsing. It currently handles common cursor movement, line/display erasing, scrolling, save/restore cursor, basic SGR attributes, indexed colors, 24-bit RGB colors, DEC alternate-screen switching, cursor visibility modes, scrolling-region control, common mouse tracking modes, SGR mouse encoding, and DEC focus reporting.
+The VT parser uses `vte` for incremental escape-sequence parsing. It handles common cursor movement, line/display erasing, scrolling, save/restore cursor, basic SGR attributes, indexed colors, 24-bit RGB colors, DEC alternate-screen switching, cursor visibility modes, scrolling-region control, common mouse tracking modes, SGR mouse encoding, and DEC focus reporting. This is an early compatibility layer, not a complete VT implementation.
 
-This is an early compatibility layer, not a complete VT implementation. The native window uses winit and a wgpu-backed pixels surface. Glyphs are rasterized once into a bounded GPU texture atlas. Cell backgrounds, glyphs, underlines, and the cursor are drawn by a wgpu shader pipeline; the pixels crate still provides the native presentation surface. The event loop uses paced redraws rather than continuously busy-polling. The standalone frontend launches the bundled oursh sibling executable when available. In the final software host, the host will instantiate a terminal view on demand and launch oursh as its PTY child; oursh does not own a GUI window. Combining-mark/grapheme shaping, text selection, clipboard integration, mouse modifiers, and broad VT compatibility remain incomplete. Mouse-wheel scrollback navigation is implemented for the primary screen.
+## Rendering technology
+
+The standalone terminal frontend uses winit and a wgpu-backed pixels surface. Its renderer draws cell backgrounds, glyphs, underlines, and the cursor through a wgpu shader and cached glyph texture atlas.
+
+Terminal Desktop currently uses egui/eframe for its native application shell and internal window UI. This is a deliberate starting framework, not a final commitment to the rendering bridge for every future application. The terminal renderer currently uses a different wgpu generation from eframe's renderer, so direct GPU-resource sharing is not implemented. The terminal-view extraction milestone must resolve this boundary explicitly rather than pretending the existing standalone renderer is already embeddable.
+
+## Compatibility and limitations
+
+The terminal is an early compatibility layer. Combining-mark/grapheme shaping, text selection, clipboard integration, mouse modifiers, and broad VT compatibility remain incomplete. Rio-VT is included as an evaluation/migration path; it is not yet the active production parser/screen engine.
