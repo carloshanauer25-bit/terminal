@@ -1,24 +1,42 @@
 # terminal
 
-A native terminal emulator written in Rust.
+A native terminal emulator written in Rust, with a bundled shell called **oursh**.
 
-The goal is a traditional, everyday terminal emulator with its own terminal model and rendering engine. Linux is the first target. The project prioritizes shell and terminal-application compatibility before advanced graphics features.
+The goal is a beautiful, fast everyday terminal with its own terminal model, rendering engine, and shell. Linux is the first target.
 
 ## Project status
 
-**Early development — not yet usable as a daily terminal.**
+**Early development — experimental.**
 
-The repository contains a screen model, incremental VT parser, PTY session layer, and a first native windowed terminal. Run it with `cargo run`. The initial renderer uses a CPU framebuffer and a system monospace font; a GPU renderer and broader keyboard/layout support are future work. GitHub Actions CI and a Rust Codespaces dev-container configuration are included.
+The project includes:
+- A screen model, incremental VT parser, and PTY session layer.
+- A native window using winit and a wgpu-backed pixels surface.
+- Font rasterization and terminal-cell composition, currently performed on the CPU before the frame is uploaded to the GPU.
+- **oursh**, an interactive Rust shell with a two-line prompt, current-directory and Git-branch context, command history, and starter built-ins.
 
-See [the architecture and milestone plan](docs/ARCHITECTURE.md).
+The terminal launches a sibling `oursh` executable when available. Build both programs with:
+
+```sh
+cargo build --bins
+cargo run --bin terminal
+```
+
+To try the shell on its own:
+
+```sh
+cargo run --bin oursh
+```
+
+oursh currently supports `cd`, `pwd`, `clear`, `export`, `help`, and `exit`, plus launching external programs. It is an early shell, not yet a drop-in replacement for Bash or Zsh; pipelines, redirection, expansion, scripting, and job control remain future work.
 
 ## Development
 
 Requirements:
 - Rust stable (edition 2024)
-- Cargo
+- A graphics environment supported by wgpu
+- A system monospace font (DejaVu Sans Mono or Liberation Mono on Linux)
 
-Run the checks:
+Run checks:
 
 ```sh
 cargo fmt --all -- --check
@@ -28,7 +46,7 @@ cargo test --all-targets
 
 ## Direction
 
-The implementation is separated into a terminal model, VT parser, PTY/session layer, native window/input layer, and renderer. Advanced compatibility such as full Unicode width handling and the Kitty graphics protocol comes after a basic interactive terminal works.
+Keep the terminal model, parser, PTY, window/input layer, renderer, and shell separate. The next rendering step is moving glyph rendering into GPU resources rather than rasterizing every glyph on the CPU. Terminal compatibility work includes full Unicode width handling, alternate-screen mode, scrolling, clipboard, mouse input, and the Kitty graphics protocol.
 
 ## License
 
