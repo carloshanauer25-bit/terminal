@@ -76,4 +76,4 @@ The terminal renderer currently uses a different wgpu generation from eframe's r
 
 ## Compatibility and limitations
 
-The terminal is an early compatibility layer. Combining-mark/grapheme shaping, text selection, clipboard integration, mouse modifiers, and broad VT compatibility remain incomplete. Rio-VT is included as an evaluation/migration path; it is not yet the active production parser/screen engine. GUI app launching, window embedding, Yazi integration, Settings TUI, and agent integration are not yet implemented.
+The terminal is an early compatibility layer. Combining-mark/grapheme shaping, text selection, clipboard integration, mouse modifiers, and broad VT compatibility remain incomplete. Rio-VT is included as an evaluation/migration path; it is not yet the active production parser/screen engine. Yazi can now be launched in a managed PTY from the Files entry, and Steam can be started as an external GUI process. Neither capability has been validated on the user's real Linux machine yet. Native Settings TUI, agent integration, GUI window embedding, and robust external-app discovery/lifecycle remain unimplemented.
