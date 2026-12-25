@@ -230,7 +230,7 @@ impl TerminalDesktop {
         }
     }
 
-    fn refresh_applications(&mut self) {
+    fn show_launcher(&mut self) {\n        self.refresh_applications();\n        self.launcher_open = true;\n    }\n\n    fn refresh_applications(&mut self) {
         self.discovered_apps = app_registry::discover();
     }
 
@@ -295,7 +295,7 @@ impl TerminalDesktop {
             }
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 if ui.small_button("[ × ]").clicked() {
-                    self.launcher_open = true;
+                    self.show_launcher();
                 }
                 ui.label(RichText::new("Ctrl+Space: Apps").monospace().size(11.0).color(MUTED));
             });
@@ -338,7 +338,7 @@ impl TerminalDesktop {
                             .on_hover_text("Open application launcher")
                             .clicked()
                         {
-                            self.launcher_open = true;
+                            self.show_launcher();
                         }
                     });
                 });
@@ -425,7 +425,7 @@ impl TerminalDesktop {
                         );
                         ui.add_space(18.0);
                         if ui.button("＋  Open app launcher").clicked() {
-                            self.launcher_open = true;
+                            self.show_launcher();
                         }
                     });
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
@@ -933,7 +933,7 @@ impl eframe::App for TerminalDesktop {
         });
         let close_launcher = ctx.input(|input| input.key_pressed(egui::Key::Escape));
         if open_launcher {
-            self.launcher_open = true;
+            self.show_launcher();
         }
         if close_launcher {
             self.launcher_open = false;
