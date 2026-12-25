@@ -105,7 +105,6 @@ fn main() -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
-
 fn bundled_shell() -> Option<std::path::PathBuf> {
     let executable = std::env::current_exe().ok()?;
     let directory = executable.parent()?;
