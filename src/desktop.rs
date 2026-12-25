@@ -220,53 +220,31 @@ impl TerminalDesktop {
     }
 
     fn topbar(&mut self, ui: &mut egui::Ui) {
-        egui::Frame::new()
-            .fill(SIDEBAR)
-            .stroke(egui::Stroke::new(1.0, BORDER))
-            .inner_margin(egui::Margin::symmetric(16, 10))
-            .show(ui, |ui| {
-                ui.horizontal_centered(|ui| {
-                    ui.label(
-                        RichText::new("◈  TERMINAL DESKTOP")
-                            .strong()
-                            .size(14.0)
-                            .color(TEXT),
-                    );
-                    ui.add_space(18.0);
-                    if ui
-                        .add(
-                            egui::Button::new(
-                                RichText::new("⌕  Search apps and files").color(MUTED),
-                            )
-                            .fill(SURFACE)
-                            .min_size(Vec2::new(230.0, 32.0)),
-                        )
-                        .clicked()
-                    {
-                        self.launcher_open = true;
-                    }
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        ui.label(RichText::new("●  RUNNING ON NIRI").size(11.0).color(GREEN));
-                        ui.add_space(14.0);
-                        if ui.small_button("›").clicked() {
-                            self.active_workspace =
-                                self.active_workspace % self.workspace_count + 1;
-                        }
-                        if ui.small_button("‹").clicked() {
-                            self.active_workspace = if self.active_workspace == 1 {
-                                self.workspace_count
-                            } else {
-                                self.active_workspace - 1
-                            };
-                        }
-                        ui.label(
-                            RichText::new(format!("WORKSPACE {}", self.active_workspace))
-                                .size(11.0)
-                                .color(MUTED),
-                        );
-                    });
+        ui.horizontal_centered(|ui| {
+            ui.label(RichText::new("┌─ [ TERMINAL DESKTOP ]").monospace().color(ACCENT));
+            ui.add_space(12.0);
+            for workspace in 1..=self.workspace_count {
+                let label = format!("[{workspace}: {}]", match workspace {
+                    1 => "Main",
+                    2 => "Web",
+                    3 => "Code",
+                    _ => "Misc",
                 });
+                let text = RichText::new(label).monospace().color(
+                    if workspace == self.active_workspace { TEXT } else { MUTED }
+                );
+                if ui.selectable_label(workspace == self.active_workspace, text).clicked() {
+                    self.active_workspace = workspace;
+                }
+            }
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                if ui.small_button("[ × ]").clicked() {
+                    self.launcher_open = true;
+                }
+                ui.label(RichText::new("Ctrl+Space: Apps").monospace().size(11.0).color(MUTED));
             });
+        });
+        ui.label(RichText::new("└" + &"─".repeat(110)).monospace().color(BORDER));
     }
 
     fn sidebar(&mut self, ui: &mut egui::Ui) {
@@ -772,16 +750,16 @@ impl TerminalDesktop {
                 egui::Frame::new()
                     .fill(SURFACE)
                     .stroke(egui::Stroke::new(1.0, BORDER))
-                    .corner_radius(egui::CornerRadius::same(18))
-                    .inner_margin(egui::Margin::same(20))
+                    .corner_radius(egui::CornerRadius::same(0))
+                    .inner_margin(egui::Margin::same(12))
                     .show(ui, |ui| {
                         ui.set_min_width(390.0);
                         ui.horizontal(|ui| {
                             ui.label(
-                                RichText::new("App launcher")
-                                    .size(19.0)
+                                RichText::new("┌─ APPLICATIONS")
+                                    .monospace()
                                     .strong()
-                                    .color(TEXT),
+                                    .color(ACCENT),
                             );
                             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                                 if ui.small_button("✕").clicked() {
@@ -792,7 +770,7 @@ impl TerminalDesktop {
                         ui.add_space(10.0);
                         ui.add(
                             egui::TextEdit::singleline(&mut self.launcher_query)
-                                .hint_text("Search applications…")
+                                 .hint_text("type to filter applications…")
                                 .desired_width(f32::INFINITY),
                         );
                         ui.add_space(12.0);
@@ -812,15 +790,12 @@ impl TerminalDesktop {
                             let clicked = ui
                                 .add(
                                     egui::Button::new(
-                                        RichText::new(format!(
-                                            "{}     {}     ↗",
-                                            app.icon(),
-                                            app.title()
-                                        ))
+                                        RichText::new(format!("│  {}  {}", app.icon(), app.title()))
+                                        .monospace()
                                         .color(TEXT),
                                     )
-                                    .fill(RAISED)
-                                    .min_size(Vec2::new(350.0, 42.0)),
+                                    .fill(BG)
+                                    .min_size(Vec2::new(350.0, 36.0)),
                                 )
                                 .clicked();
                             if clicked {
@@ -854,22 +829,45 @@ impl eframe::App for TerminalDesktop {
         } else if next_workspace {
             self.active_workspace = self.active_workspace % self.workspace_count + 1;
         }
+        let open_launcher = ctx.input(|input| {
+            input.key_pressed(egui::Key::Space) && input.modifiers.ctrl
+        });
+        let close_launcher = ctx.input(|input| input.key_pressed(egui::Key::Escape));
+        if open_launcher {
+            self.launcher_open = true;
+        }
+        if close_launcher {
+            self.launcher_open = false;
+        }
+
         ui.vertical(|ui| {
             self.topbar(ui);
-            ui.add_space(8.0);
+            ui.add_space(6.0);
+            // The workspace is intentionally empty until the user opens an application.
+            // App windows are rendered afterward and therefore sit above this desktop canvas.
+            ui.allocate_ui_with_layout(
+                ui.available_size(),
+                Layout::top_down(Align::Min),
+                |_workspace| {},
+            );
+            ui.label(
+                RichText::new("┌" + &"─".repeat(110))
+                    .monospace()
+                    .color(BORDER),
+            );
             ui.horizontal(|ui| {
-                self.sidebar(ui);
-                ui.add_space(12.0);
-                ui.vertical(|ui| {
-                    ui.set_min_width(ui.available_width());
-                    ui.add_space(14.0);
-                    self.workspace(ui);
+                ui.label(RichText::new("│").monospace().color(BORDER));
+                ui.label(RichText::new("Ctrl+Space").monospace().color(ACCENT));
+                ui.label(RichText::new(" open apps  ·  Ctrl+Alt+←/→ switch workspace")
+                    .monospace().size(11.0).color(MUTED));
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    ui.label(RichText::new(format!("{} windows", self.window_manager.windows().iter()
+                        .filter(|window| window.workspace == self.active_workspace && !window.minimized).count()))
+                        .monospace().size(11.0).color(MUTED));
+                    ui.label(RichText::new("│").monospace().color(BORDER));
                 });
             });
-            ui.add_space(8.0);
-            ui.with_layout(Layout::top_down(Align::Center), |ui| {
-                self.dock(ui);
-            });
+            ui.label(RichText::new("└" + &"─".repeat(110)).monospace().color(BORDER));
         });
         self.windows(&ctx);
         self.launcher(&ctx);
