@@ -50,7 +50,7 @@ cargo test --all-targets
 
 ## Direction
 
-Keep the terminal model, parser, PTY, window/input layer, renderer, and shell separate. The native terminal process owns the window and PTY; oursh is simply the default child process inside that PTY, not a second GUI window. A future software-side terminal pane can embed the terminal model/renderer and launch the same bundled shell directly through the PTY layer. The renderer now draws cell backgrounds, glyphs, underlines, and the cursor through wgpu. Further rendering work can focus on efficient dirty-cell updates, shaping, and reducing the remaining presentation-buffer overhead. Terminal compatibility work still includes grapheme-cluster and combining-mark shaping, clipboard integration, text selection, mouse modifiers, and the Kitty graphics protocol.
+Keep the terminal model, parser, PTY, window/input layer, renderer, and shell separate. The current `terminal` binary is a standalone development frontend: it owns a winit window and starts oursh as the child process inside its PTY. That is not the final software-side arrangement. The future software host will own the window and create a terminal view only when the user opens a terminal pane; oursh will remain an invisible child process inside that view's PTY, never a separate GUI window. The renderer now draws cell backgrounds, glyphs, underlines, and the cursor through wgpu. Further rendering work can focus on efficient dirty-cell updates, shaping, and reducing the remaining presentation-buffer overhead. Terminal compatibility work still includes grapheme-cluster and combining-mark shaping, clipboard integration, text selection, mouse modifiers, and the Kitty graphics protocol.
 
 ## License
 
