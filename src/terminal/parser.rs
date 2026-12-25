@@ -262,11 +262,11 @@ mod tests {
         let mut screen = Screen::new(8, 2, 10);
         let mut parser = Parser::new();
         parser.advance(&mut screen, b"primary");
-        parser.advance(&mut screen, b"\\x1b[?1049h");
+        parser.advance(&mut screen, b"\x1b[?1049h");
         assert!(screen.is_alternate_screen());
         assert_eq!(row(&screen, 0), "        ");
         parser.advance(&mut screen, b"alternate");
-        parser.advance(&mut screen, b"\\x1b[?1049l");
+        parser.advance(&mut screen, b"\x1b[?1049l");
         assert!(!screen.is_alternate_screen());
         assert_eq!(row(&screen, 0), "primary");
     }
@@ -275,9 +275,9 @@ mod tests {
     fn decset_controls_cursor_visibility() {
         let mut screen = Screen::new(8, 1, 10);
         let mut parser = Parser::new();
-        parser.advance(&mut screen, b"\\x1b[?25l");
+        parser.advance(&mut screen, b"\x1b[?25l");
         assert!(!screen.cursor_visible());
-        parser.advance(&mut screen, b"\\x1b[?25h");
+        parser.advance(&mut screen, b"\x1b[?25h");
         assert!(screen.cursor_visible());
     }
 
