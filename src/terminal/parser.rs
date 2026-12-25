@@ -318,17 +318,17 @@ mod tests {
         let mut screen = Screen::new(8, 2, 10);
         let mut parser = Parser::new();
 
-        parser.advance(&mut screen, b"\\x1b[?1000h\\x1b[?1006h");
+        parser.advance(&mut screen, b"\x1b[?1000h\x1b[?1006h");
         assert_eq!(screen.mouse_tracking(), MouseTracking::Press);
         assert!(screen.sgr_mouse());
 
-        parser.advance(&mut screen, b"\\x1b[?1000l\\x1b[?1006l");
+        parser.advance(&mut screen, b"\x1b[?1000l\x1b[?1006l");
         assert_eq!(screen.mouse_tracking(), MouseTracking::Disabled);
         assert!(!screen.sgr_mouse());
 
-        parser.advance(&mut screen, b"\\x1b[?1002h");
+        parser.advance(&mut screen, b"\x1b[?1002h");
         assert_eq!(screen.mouse_tracking(), MouseTracking::ButtonMotion);
-        parser.advance(&mut screen, b"\\x1b[?1003h");
+        parser.advance(&mut screen, b"\x1b[?1003h");
         assert_eq!(screen.mouse_tracking(), MouseTracking::AnyMotion);
     }
 
