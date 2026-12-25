@@ -1,5 +1,5 @@
-use std::env;
 use std::collections::BTreeSet;
+use std::env;
 use std::error::Error;
 use std::fmt::Display;
 use std::path::{Path, PathBuf};
@@ -7,12 +7,12 @@ use std::process::{Command, Stdio};
 
 use owo_colors::OwoColorize;
 use rustyline::completion::{Completer, FilenameCompleter, Pair, extract_word};
+use rustyline::error::ReadlineError;
 use rustyline::highlight::Highlighter;
 use rustyline::hint::{Hinter, HistoryHinter};
+use rustyline::history::DefaultHistory;
 use rustyline::validate::Validator;
 use rustyline::{Context, Editor, Helper};
-use rustyline::error::ReadlineError;
-use rustyline::history::DefaultHistory;
 
 struct ShellHelper {
     filename_completer: FilenameCompleter,
