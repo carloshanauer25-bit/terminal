@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::error::Error;
 use std::fs;
 use std::path::Path;
@@ -17,6 +18,7 @@ const CELL_WIDTH: usize = 10;
 const CELL_HEIGHT: usize = 20;
 const FONT_SIZE: f32 = 16.0;
 const SCROLLBACK_LIMIT: usize = 10_000;
+const GLYPH_CACHE_LIMIT: usize = 4_096;
 
 fn main() -> Result<(), Box<dyn Error>> {
     let font = load_font()?;
@@ -40,6 +42,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let mut pixels = Pixels::new(size.width, size.height, surface)?;
     let mut pixel_width = size.width as usize;
     let mut modifiers = ModifiersState::empty();
+    let mut glyph_cache = HashMap::with_capacity(256);
     let shell = bundled_shell();
     let mut terminal = if let Some(shell) = shell {
         Terminal::spawn(
@@ -91,7 +94,13 @@ fn main() -> Result<(), Box<dyn Error>> {
             }
             WindowEvent::RedrawRequested => {
                 let _ = terminal.process_output();
-                render(pixels.frame_mut(), pixel_width, terminal.screen(), &font);
+                render(
+                    pixels.frame_mut(),
+                    pixel_width,
+                    terminal.screen(),
+                    &font,
+                    &mut glyph_cache,
+                );
                 if pixels.render().is_err() {
                     target.exit();
                 }
@@ -161,7 +170,13 @@ fn font_candidates() -> Vec<&'static str> {
     Vec::new()
 }
 
-fn render(frame: &mut [u8], width: usize, screen: &Screen, font: &Font) {
+fn render(
+    frame: &mut [u8],
+    width: usize,
+    screen: &Screen,
+    font: &Font,
+    glyph_cache: &mut HashMap<char, (fontdue::Metrics, Vec<u8>)>,
+) {
     for pixel in frame.chunks_exact_mut(4) {
         pixel.copy_from_slice(&[16, 19, 27, 255]);
     }
@@ -183,7 +198,14 @@ fn render(frame: &mut [u8], width: usize, screen: &Screen, font: &Font) {
             fill_rect(frame, width, x, y, CELL_WIDTH, CELL_HEIGHT, background);
 
             if cell.character != ' ' && !cell.character.is_control() {
-                let (metrics, bitmap) = font.rasterize(cell.character, FONT_SIZE);
+                if glyph_cache.len() >= GLYPH_CACHE_LIMIT
+                    && !glyph_cache.contains_key(&cell.character)
+                {
+                    glyph_cache.clear();
+                }
+                let (metrics, bitmap) = glyph_cache
+                    .entry(cell.character)
+                    .or_insert_with(|| font.rasterize(cell.character, FONT_SIZE));
                 let baseline = y as i32 + CELL_HEIGHT as i32 - 3;
                 let glyph_x = x as i32 + metrics.xmin;
                 let glyph_y = baseline - metrics.height as i32 - metrics.ymin;
