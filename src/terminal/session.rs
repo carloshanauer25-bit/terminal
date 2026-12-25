@@ -2,7 +2,7 @@ use std::io::{self, Read, Write};
 use std::sync::mpsc::{self, Receiver, TryRecvError};
 use std::thread;
 
-use portable_pty::{native_pty_system, Child, CommandBuilder, MasterPty, PtySize, PtySystem};
+use portable_pty::{Child, CommandBuilder, MasterPty, PtySize, PtySystem, native_pty_system};
 
 /// Owns a child process connected to a pseudo-terminal.
 pub struct PtySession {
@@ -21,7 +21,12 @@ impl PtySession {
     {
         let pty_system = native_pty_system();
         let pair = pty_system
-            .openpty(PtySize { rows, cols: columns, pixel_width: 0, pixel_height: 0 })
+            .openpty(PtySize {
+                rows,
+                cols: columns,
+                pixel_width: 0,
+                pixel_height: 0,
+            })
             .map_err(io::Error::other)?;
 
         let mut command = CommandBuilder::new(program);
@@ -30,7 +35,10 @@ impl PtySession {
         }
         command.env("TERM", "xterm-256color");
 
-        let child = pair.slave.spawn_command(command).map_err(io::Error::other)?;
+        let child = pair
+            .slave
+            .spawn_command(command)
+            .map_err(io::Error::other)?;
         let mut reader = pair.master.try_clone_reader().map_err(io::Error::other)?;
         let writer = pair.master.take_writer().map_err(io::Error::other)?;
         let (sender, output) = mpsc::channel();
@@ -55,7 +63,12 @@ impl PtySession {
                 }
             })?;
 
-        Ok(Self { master: pair.master, writer, child, output })
+        Ok(Self {
+            master: pair.master,
+            writer,
+            child,
+            output,
+        })
     }
 
     /// Spawn the user's configured shell, falling back to /bin/sh.
@@ -82,7 +95,12 @@ impl PtySession {
     /// Update PTY dimensions and notify the child process.
     pub fn resize(&self, columns: u16, rows: u16) -> io::Result<()> {
         self.master
-            .resize(PtySize { rows, cols: columns, pixel_width: 0, pixel_height: 0 })
+            .resize(PtySize {
+                rows,
+                cols: columns,
+                pixel_width: 0,
+                pixel_height: 0,
+            })
             .map_err(io::Error::other)
     }
 
