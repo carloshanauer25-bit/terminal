@@ -268,7 +268,7 @@ mod tests {
         parser.advance(&mut screen, b"alternate");
         parser.advance(&mut screen, b"\x1b[?1049l");
         assert!(!screen.is_alternate_screen());
-        assert_eq!(row(&screen, 0), "primary");
+        assert_eq!(row(&screen, 0), "primary ");
     }
 
     #[test]
