@@ -26,7 +26,6 @@ bytemuck = { version = "1", features = ["derive"] }
 unicode-width = "0.2"
 fontdue = "0.9"
 rustyline = "15"
-shlex = "1"
 owo-colors = "4"
 
 [dev-dependencies]
