@@ -282,7 +282,8 @@ impl GpuGlyphRenderer {
                     height,
                 );
 
-                let foreground = color_to_rgba(style.foreground, style.bold, true, self.srgb_output);
+                let foreground =
+                    color_to_rgba(style.foreground, style.bold, true, self.srgb_output);
                 if style.underline {
                     push_quad(
                         &mut self.decoration_vertices,
