@@ -42,7 +42,8 @@ fn main() -> Result<(), Box<dyn Error>> {
     let mut pixel_width = size.width as usize;
     let mut pixel_height = size.height as usize;
     let mut modifiers = ModifiersState::empty();
-    let mut glyph_renderer = GpuGlyphRenderer::new(pixels.device(), pixels.surface_texture_format());
+    let mut glyph_renderer =
+        GpuGlyphRenderer::new(pixels.device(), pixels.surface_texture_format());
     let shell = bundled_shell();
     let mut terminal = if let Some(shell) = shell {
         Terminal::spawn(
