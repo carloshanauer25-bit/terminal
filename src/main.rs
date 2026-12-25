@@ -34,11 +34,22 @@ fn main() -> Result<(), Box<dyn Error>> {
     let mut pixels = Pixels::new(size.width, size.height, surface)?;
     let mut pixel_width = size.width as usize;
     let mut modifiers = ModifiersState::empty();
-    let mut terminal = Terminal::spawn_default(
-        (size.width as usize / CELL_WIDTH).max(1),
-        (size.height as usize / CELL_HEIGHT).max(1),
-        SCROLLBACK_LIMIT,
-    )?;
+    let shell = bundled_shell();
+    let mut terminal = if let Some(shell) = shell {
+        Terminal::spawn(
+            shell.to_string_lossy().as_ref(),
+            std::iter::empty::<&str>(),
+            (size.width as usize / CELL_WIDTH).max(1),
+            (size.height as usize / CELL_HEIGHT).max(1),
+            SCROLLBACK_LIMIT,
+        )?
+    } else {
+        Terminal::spawn_default(
+            (size.width as usize / CELL_WIDTH).max(1),
+            (size.height as usize / CELL_HEIGHT).max(1),
+            SCROLLBACK_LIMIT,
+        )?
+    };
 
     event_loop.set_control_flow(ControlFlow::Poll);
     event_loop.run(move |event, target| {
@@ -93,6 +104,18 @@ fn main() -> Result<(), Box<dyn Error>> {
         }
     })?;
     Ok(())
+}
+
+
+fn bundled_shell() -> Option<std::path::PathBuf> {
+    let executable = std::env::current_exe().ok()?;
+    let directory = executable.parent()?;
+    #[cfg(target_os = "windows")]
+    let shell_name = "oursh.exe";
+    #[cfg(not(target_os = "windows"))]
+    let shell_name = "oursh";
+    let shell = directory.join(shell_name);
+    shell.is_file().then_some(shell)
 }
 
 fn load_font() -> Result<Font, Box<dyn Error>> {
