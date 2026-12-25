@@ -5,8 +5,8 @@
 //! without changing the renderer-facing API all at once.
 
 use rio_vt::ansi::CursorShape;
-use rio_vt::crosswords::{Crosswords, CrosswordsSize};
 use rio_vt::crosswords::pos::Column;
+use rio_vt::crosswords::{Crosswords, CrosswordsSize};
 use rio_vt::event::{VoidListener, WindowId};
 use rio_vt::performer::handler::Processor;
 
