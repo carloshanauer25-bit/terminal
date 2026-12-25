@@ -84,6 +84,11 @@ fn main() -> Result<(), Box<dyn Error>> {
             WindowEvent::ModifiersChanged(state) => {
                 modifiers = state.state();
             }
+            WindowEvent::Focused(focused) => {
+                if terminal.focus_reporting() {
+                    let _ = terminal.write_input(if focused { b"\x1b[I" } else { b"\x1b[O" });
+                }
+            }
             WindowEvent::CursorMoved { position, .. } => {
                 mouse_position = position;
                 let tracking = terminal.screen().mouse_tracking();
@@ -132,6 +137,9 @@ fn main() -> Result<(), Box<dyn Error>> {
                             mouse_report(terminal.screen().sgr_mouse(), button, column, row, false);
                         let _ = terminal.write_input(&report);
                     }
+                } else {
+                    let steps = amount.abs().ceil().max(1.0) as isize;
+                    let _ = terminal.scroll_view_by(if amount > 0.0 { steps } else { -steps });
                 }
             }
             WindowEvent::KeyboardInput { event, .. } if event.state == ElementState::Pressed => {
