@@ -363,7 +363,7 @@ fn separate_operators(line: &str) -> String {
             output.push(character);
             if character == active_quote {
                 quote = None;
-            } else if character == '\\\\' && active_quote == '"' {
+            } else if character == '\\' && active_quote == '"' {
                 index += 1;
                 if let Some(next) = characters.get(index) {
                     output.push(*next);
@@ -373,7 +373,7 @@ fn separate_operators(line: &str) -> String {
             continue;
         }
 
-        if character == '\\\\' {
+        if character == '\\' {
             output.push(character);
             index += 1;
             if let Some(next) = characters.get(index) {
@@ -382,7 +382,7 @@ fn separate_operators(line: &str) -> String {
             index += 1;
             continue;
         }
-        if character == '"' || character == '\\'' {
+        if character == '"' || character == '\'' {
             quote = Some(character);
             output.push(character);
             index += 1;
