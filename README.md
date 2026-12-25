@@ -66,7 +66,7 @@ Applications should be registered through a common application model and launche
 - **Native Terminal Desktop tools:** purpose-built TUIs for settings, app discovery, workspace management, and agent interaction.
 - **External GUI apps and games:** launch and supervise applications such as Steam using Linux desktop integration. Deeper window management/embedding is a separate platform capability and must be validated rather than assumed.
 
-The current prototype already opens a PTY-backed terminal view inside the host surface. Selection, clipboard, full mouse input, broader VT coverage, and real-machine testing remain incomplete. Files, Browser, and Settings entries are placeholders, not completed applications. Arbitrary GUI application embedding is not implemented.
+The current prototype opens PTY-backed terminal sessions inside the host surface. Files launches Yazi in a managed PTY when Yazi is installed. Steam can be launched as an external GUI process and is tracked while its launcher entry is open; its native window remains managed by the system compositor and is not embedded. Browser and Settings are not yet implemented and are intentionally not shown as working launcher apps. Terminal selection, clipboard, mouse input, broader VT coverage, and real-machine testing remain incomplete.
 
 See [the architecture notes](docs/ARCHITECTURE.md) for the implementation boundaries and staged plan.
 
