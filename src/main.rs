@@ -240,10 +240,7 @@ fn render(
     }
 
     let cursor = screen.cursor();
-    if screen.cursor_visible()
-        && cursor.column < screen.width()
-        && cursor.row < screen.height()
-    {
+    if screen.cursor_visible() && cursor.column < screen.width() && cursor.row < screen.height() {
         fill_rect(
             frame,
             width,
