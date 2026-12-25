@@ -4,9 +4,9 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 use owo_colors::OwoColorize;
+use rustyline::Editor;
 use rustyline::error::ReadlineError;
 use rustyline::history::DefaultHistory;
-use rustyline::Editor;
 
 fn main() -> Result<(), Box<dyn Error>> {
     let mut editor = Editor::<(), DefaultHistory>::new()?;
@@ -84,7 +84,9 @@ fn execute(line: &str, previous_directory: &mut PathBuf) -> Result<ShellAction, 
                             println!("{}", env::current_dir()?.display());
                         }
                     }
-                    Err(error) => eprintln!("{} {}: {error}", "cd:".red().bold(), destination.display()),
+                    Err(error) => {
+                        eprintln!("{} {}: {error}", "cd:".red().bold(), destination.display())
+                    }
                 },
                 Err(error) => eprintln!("{} {error}", "cd:".red().bold()),
             }
@@ -119,26 +121,47 @@ fn execute(line: &str, previous_directory: &mut PathBuf) -> Result<ShellAction, 
     }
 
     let mut command = Command::new(&arguments[0]);
-    command.args(&arguments[1..]).stdin(Stdio::inherit()).stdout(Stdio::inherit()).stderr(Stdio::inherit());
+    command
+        .args(&arguments[1..])
+        .stdin(Stdio::inherit())
+        .stdout(Stdio::inherit())
+        .stderr(Stdio::inherit());
     match command.status() {
         Ok(status) if !status.success() => {
             if let Some(code) = status.code() {
-                eprintln!("{} process exited with status {code}", "notice:".yellow().bold());
+                eprintln!(
+                    "{} process exited with status {code}",
+                    "notice:".yellow().bold()
+                );
             }
         }
         Ok(_) => {}
-        Err(error) => eprintln!("{} {}: {error}", "command not found:".red().bold(), arguments[0]),
+        Err(error) => eprintln!(
+            "{} {}: {error}",
+            "command not found:".red().bold(),
+            arguments[0]
+        ),
     }
     Ok(ShellAction::Continue)
 }
 
 fn build_prompt() -> String {
-    let user = env::var("USER").or_else(|_| env::var("USERNAME")).unwrap_or_else(|_| "user".into());
+    let user = env::var("USER")
+        .or_else(|_| env::var("USERNAME"))
+        .unwrap_or_else(|_| "user".into());
     let host = env::var("HOSTNAME").unwrap_or_else(|_| "machine".into());
     let current = env::current_dir().unwrap_or_else(|_| PathBuf::from("?"));
     let home = env::var_os("HOME").map(PathBuf::from);
-    let shown_path = home.as_ref().and_then(|home| current.strip_prefix(home).ok())
-        .map(|relative| if relative.as_os_str().is_empty() { "~".to_owned() } else { format!("~/{}", relative.display()) })
+    let shown_path = home
+        .as_ref()
+        .and_then(|home| current.strip_prefix(home).ok())
+        .map(|relative| {
+            if relative.as_os_str().is_empty() {
+                "~".to_owned()
+            } else {
+                format!("~/{}", relative.display())
+            }
+        })
         .unwrap_or_else(|| current.display().to_string());
     let branch = git_branch(&current);
 
@@ -151,7 +174,10 @@ fn build_prompt() -> String {
         "╰─❯".bright_cyan().bold(),
     );
     if let Some(branch) = branch {
-        prompt = prompt.replace('\n', &format!(" {} {}\n", "on".bright_black(), branch.magenta()));
+        prompt = prompt.replace(
+            '\n',
+            &format!(" {} {}\n", "on".bright_black(), branch.magenta()),
+        );
     }
     prompt
 }
@@ -172,7 +198,9 @@ fn git_branch(directory: &Path) -> Option<String> {
 
 fn expand_home(path: &str) -> PathBuf {
     if path == "~" {
-        return env::var_os("HOME").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(path));
+        return env::var_os("HOME")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| PathBuf::from(path));
     }
     if let Some(rest) = path.strip_prefix("~/") {
         if let Some(home) = env::var_os("HOME") {
@@ -206,8 +234,12 @@ fn print_help() {
     println!(
         "{}\n  {}  {}  {}\n  {}  {}  {}\n  {}\n",
         "Built-ins".bold().cyan(),
-        "cd [dir]".green(), "pwd".green(), "clear".green(),
-        "export NAME=value".green(), "help".green(), "exit".green(),
+        "cd [dir]".green(),
+        "pwd".green(),
+        "clear".green(),
+        "export NAME=value".green(),
+        "help".green(),
+        "exit".green(),
         "Other commands are launched as external programs."
     );
 }
