@@ -46,7 +46,7 @@ cargo test --all-targets
 
 ## Direction
 
-Keep the terminal model, parser, PTY, window/input layer, renderer, and shell separate. The renderer now uses a GPU glyph atlas and shader for text. The next rendering step is moving cell backgrounds and decorations into the GPU pipeline too. Terminal compatibility work includes full Unicode width handling, alternate-screen mode, scrolling, clipboard, mouse input, and the Kitty graphics protocol.
+Keep the terminal model, parser, PTY, window/input layer, renderer, and shell separate. The renderer now uses a GPU glyph atlas and shader for text. The next rendering step is moving cell backgrounds and decorations into the GPU pipeline too. Terminal compatibility work still includes full Unicode width handling, scrolling regions, clipboard, mouse input, and the Kitty graphics protocol.
 
 ## License
 
