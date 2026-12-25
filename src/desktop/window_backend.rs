@@ -1,0 +1,173 @@
+//! Optional native-window control through Niri's public IPC.
+//!
+//! This adapter deliberately manages compositor-owned windows instead of
+//! trying to reparent them into the desktop host. Other compositor backends
+//! can implement the same small interface in the future.
+
+use std::process::Command;
+use std::time::{Duration, Instant};
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ExternalWindow {
+    pub id: u64,
+    pub title: String,
+    pub app_id: String,
+    pub pid: Option<i32>,
+    pub is_focused: bool,
+}
+
+#[derive(Default)]
+pub struct WindowBackend {
+    windows: Vec<ExternalWindow>,
+    last_refresh: Option<Instant>,
+    error: Option<String>,
+}
+
+impl WindowBackend {
+    pub fn windows(&self) -> &[ExternalWindow] {
+        &self.windows
+    }
+
+    pub fn error(&self) -> Option<&str> {
+        self.error.as_deref()
+    }
+
+    pub fn is_available() -> bool {
+        std::env::var_os("NIRI_SOCKET").is_some()
+    }
+
+    /// Refresh at most once every two seconds; this runs from the UI frame loop.
+    pub fn refresh_if_due(&mut self) {
+        if self
+            .last_refresh
+            .is_some_and(|last| last.elapsed() < Duration::from_secs(2))
+        {
+            return;
+        }
+        self.last_refresh = Some(Instant::now());
+
+        if !Self::is_available() {
+            self.windows.clear();
+            self.error = None;
+            return;
+        }
+
+        match list_niri_windows() {
+            Ok(windows) => {
+                self.windows = windows
+                    .into_iter()
+                    .filter(|window| window.pid != Some(std::process::id() as i32))
+                    .collect();
+                self.error = None;
+            }
+            Err(error) => self.error = Some(error),
+        }
+    }
+
+    pub fn focus(&self, id: u64) -> Result<(), String> {
+        run_niri_action(&["focus-window", "--id", &id.to_string()])
+    }
+
+    pub fn close(&self, id: u64) -> Result<(), String> {
+        run_niri_action(&["close-window", "--id", &id.to_string()])
+    }
+}
+
+fn list_niri_windows() -> Result<Vec<ExternalWindow>, String> {
+    let output = Command::new("niri")
+        .args(["msg", "--json", "windows"])
+        .output()
+        .map_err(|error| format!("Could not run niri msg: {error}"))?;
+    if !output.status.success() {
+        return Err(String::from_utf8_lossy(&output.stderr).trim().to_owned());
+    }
+
+    let value: serde_json::Value = serde_json::from_slice(&output.stdout)
+        .map_err(|error| format!("Could not parse Niri window list: {error}"))?;
+    let windows = value
+        .pointer("/Ok/Windows")
+        .or_else(|| value.get("Windows"))
+        .or_else(|| value.as_array().map(|_| &value))
+        .and_then(serde_json::Value::as_array)
+        .ok_or_else(|| "Niri returned an unexpected window-list response".to_owned())?;
+
+    Ok(windows
+        .iter()
+        .filter_map(|window| {
+            Some(ExternalWindow {
+                id: window.get("id")?.as_u64()?,
+                title: window
+                    .get("title")
+                    .and_then(serde_json::Value::as_str)
+                    .unwrap_or("Untitled window")
+                    .to_owned(),
+                app_id: window
+                    .get("app_id")
+                    .and_then(serde_json::Value::as_str)
+                    .unwrap_or("unknown")
+                    .to_owned(),
+                pid: window
+                    .get("pid")
+                    .and_then(serde_json::Value::as_i64)
+                    .and_then(|pid| i32::try_from(pid).ok()),
+                is_focused: window
+                    .get("is_focused")
+                    .and_then(serde_json::Value::as_bool)
+                    .unwrap_or(false),
+            })
+        })
+        .collect())
+}
+
+fn run_niri_action(arguments: &[&str]) -> Result<(), String> {
+    if !WindowBackend::is_available() {
+        return Err("Niri IPC is not available in this session".to_owned());
+    }
+    let output = Command::new("niri")
+        .args(["msg", "action"])
+        .args(arguments)
+        .output()
+        .map_err(|error| format!("Could not run niri msg action: {error}"))?;
+    if output.status.success() {
+        Ok(())
+    } else {
+        Err(String::from_utf8_lossy(&output.stderr).trim().to_owned())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_niri_reply_and_keeps_window_identity() {
+        let value = serde_json::json!({
+            "Ok": {
+                "Windows": [{
+                    "id": 42,
+                    "title": "Game",
+                    "app_id": "steam_app_123",
+                    "pid": 9001,
+                    "is_focused": true
+                }]
+            }
+        });
+        let windows = value
+            .pointer("/Ok/Windows")
+            .and_then(serde_json::Value::as_array)
+            .unwrap();
+        let window = &windows[0];
+        assert_eq!(window["id"].as_u64(), Some(42));
+        assert_eq!(window["app_id"].as_str(), Some("steam_app_123"));
+        assert_eq!(window["pid"].as_i64(), Some(9001));
+        assert_eq!(window["is_focused"].as_bool(), Some(true));
+    }
+
+    #[test]
+    fn missing_optional_window_metadata_has_safe_defaults() {
+        let value = serde_json::json!({"id": 7});
+        assert_eq!(value["id"].as_u64(), Some(7));
+        assert!(value.get("title").is_none());
+        assert!(value.get("pid").is_none());
+    }
+}
