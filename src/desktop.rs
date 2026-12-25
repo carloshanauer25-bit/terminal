@@ -11,12 +11,7 @@ const ACCENT: Color32 = Color32::from_rgb(151, 190, 255);
 const GREEN: Color32 = Color32::from_rgb(166, 214, 170);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum DesktopApp {
-    Terminal,
-    Files,
-    Browser,
-    Settings,
-}
+pub enum DesktopApp { Terminal, Files, Browser, Settings }
 
 impl DesktopApp {
     pub fn title(self) -> &'static str {
@@ -27,7 +22,6 @@ impl DesktopApp {
             Self::Settings => "Settings",
         }
     }
-
     fn icon(self) -> &'static str {
         match self {
             Self::Terminal => ">_",
@@ -36,7 +30,6 @@ impl DesktopApp {
             Self::Settings => "⚙",
         }
     }
-
     fn description(self) -> &'static str {
         match self {
             Self::Terminal => "A home for oursh and terminal sessions.",
@@ -175,7 +168,13 @@ impl TerminalDesktop {
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                         ui.label(RichText::new("●  NIRI SESSION  ·  PREVIEW").size(11.0).color(GREEN));
                         ui.add_space(14.0);
-                        ui.label(RichText::new("Workspace").size(12.0).color(MUTED));
+                        if ui.small_button("›").clicked() {
+                            self.active_workspace = (self.active_workspace % self.workspace_count) + 1;
+                        }
+                        if ui.small_button("‹").clicked() {
+                            self.active_workspace = if self.active_workspace == 1 { self.workspace_count } else { self.active_workspace - 1 };
+                        }
+                        ui.label(RichText::new(format!("WORKSPACE {}", self.active_workspace)).size(11.0).color(MUTED));
                     });
                 });
             });
@@ -288,19 +287,19 @@ impl TerminalDesktop {
                 ui.add_space(22.0);
                 ui.label(RichText::new("WINDOW MANAGER").size(11.0).strong().color(MUTED));
                 ui.add_space(8.0);
-                let open = self.window_manager.windows().len();
-                let minimized = self.window_manager.windows().iter().filter(|w| w.minimized).count();
+                let open_count = self.window_manager.windows().len();
+                let minimized_count = self.window_manager.windows().iter().filter(|w| w.minimized).count();
                 egui::Frame::new().fill(SURFACE).stroke(egui::Stroke::new(1.0, BORDER))
                     .corner_radius(egui::CornerRadius::same(12)).inner_margin(egui::Margin::same(14))
                     .show(ui, |ui| {
                         ui.horizontal(|ui| {
-                            ui.label(RichText::new(format!("{open} open windows")).color(TEXT));
-                            ui.label(RichText::new(format!("· {minimized} minimized")).color(MUTED));
+                            ui.label(RichText::new(format!("{open_count} open windows")).color(TEXT));
+                            ui.label(RichText::new(format!("· {minimized_count} minimized")).color(MUTED));
                             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                                 if ui.button("＋  New terminal window").clicked() { self.open_app(DesktopApp::Terminal); }
                             });
                         });
-                        if minimized > 0 {
+                        if minimized_count > 0 {
                             let items = self.window_manager.windows().iter().filter(|w| w.minimized)
                                 .map(|w| (w.id, w.app.title())).collect::<Vec<_>>();
                             ui.horizontal_wrapped(|ui| {
@@ -314,6 +313,8 @@ impl TerminalDesktop {
     }
 
     fn windows(&mut self, ctx: &egui::Context) {
+        let mut closed = Vec::new();
+        let mut minimized = Vec::new();
         for window in self.window_manager.windows_mut() {
             if window.minimized { continue; }
             let mut open = window.open;
@@ -358,8 +359,11 @@ impl TerminalDesktop {
                     }
                 });
             window.open = open;
+            if !open { closed.push(window.id); }
+            if window.minimized { minimized.push(window.id); }
         }
-        self.window_manager.windows_mut().iter_mut().filter(|w| !w.open).for_each(|w| w.minimized = true);
+        for id in minimized { self.window_manager.minimize(id); }
+        for id in closed { self.window_manager.close(id); }
     }
 
     fn launcher(&mut self, ctx: &egui::Context) {
