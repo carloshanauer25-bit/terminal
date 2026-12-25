@@ -693,7 +693,10 @@ mod shell_parser_tests {
         let parsed = parse_shell_line(&line).expect("parse executable pipeline");
         run_pipeline(&parsed[0]).expect("run pipeline");
 
-        assert_eq!(std::fs::read_to_string(&output).expect("read pipeline output"), "HELLO");
+        assert_eq!(
+            std::fs::read_to_string(&output).expect("read pipeline output"),
+            "HELLO"
+        );
         let _ = std::fs::remove_file(input);
         let _ = std::fs::remove_file(output);
     }
