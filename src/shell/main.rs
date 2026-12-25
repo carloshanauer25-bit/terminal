@@ -186,10 +186,12 @@ fn execute(line: &str, previous_directory: &mut PathBuf) -> Result<ShellAction, 
             }
         }
 
-        if pipeline
-            .iter()
-            .any(|command| command.arguments.first().is_some_and(|name| is_builtin(name)))
-        {
+        if pipeline.iter().any(|command| {
+            command
+                .arguments
+                .first()
+                .is_some_and(|name| is_builtin(name))
+        }) {
             eprintln!(
                 "{} built-ins currently run as standalone commands",
                 "shell:".yellow().bold()
@@ -260,7 +262,10 @@ fn execute_builtin(
 }
 
 fn is_builtin(name: &str) -> bool {
-    matches!(name, "cd" | "pwd" | "clear" | "export" | "help" | "exit" | "quit")
+    matches!(
+        name,
+        "cd" | "pwd" | "clear" | "export" | "help" | "exit" | "quit"
+    )
 }
 
 fn parse_shell_line(line: &str) -> Result<Vec<Vec<CommandSpec>>, String> {
@@ -484,7 +489,10 @@ fn run_pipeline(pipeline: &[CommandSpec]) -> Result<(), Box<dyn Error>> {
         let status = child.wait()?;
         if !status.success() {
             if let Some(code) = status.code() {
-                eprintln!("{} process exited with status {code}", "notice:".yellow().bold());
+                eprintln!(
+                    "{} process exited with status {code}",
+                    "notice:".yellow().bold()
+                );
             }
         }
     }
@@ -629,8 +637,8 @@ mod shell_parser_tests {
 
     #[test]
     fn parses_pipelines_and_output_redirection() {
-        let parsed = parse_shell_line(r#"printf "a|b" | tr a-z A-Z > result.txt"#)
-            .expect("parse pipeline");
+        let parsed =
+            parse_shell_line(r#"printf "a|b" | tr a-z A-Z > result.txt"#).expect("parse pipeline");
         assert_eq!(parsed.len(), 1);
         assert_eq!(parsed[0].len(), 2);
         assert_eq!(parsed[0][0].arguments, ["printf", "a|b"]);
