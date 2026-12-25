@@ -1,0 +1,240 @@
+use vte::{Params, Parser as VteParser, Perform};
+
+use super::{Color, Cursor, Screen, Style};
+
+/// Incremental VT parser backed by the `vte` state machine.
+pub struct Parser {
+    state: VteParser,
+    saved_cursor: Option<Cursor>,
+}
+
+impl Default for Parser {
+    fn default() -> Self { Self::new() }
+}
+
+impl Parser {
+    pub fn new() -> Self {
+        Self { state: VteParser::new(), saved_cursor: None }
+    }
+
+    /// Feed raw terminal output. Parser state is retained between calls.
+    pub fn advance(&mut self, screen: &mut Screen, bytes: &[u8]) {
+        let mut performer = ScreenPerformer {
+            screen,
+            saved_cursor: &mut self.saved_cursor,
+        };
+        self.state.advance(&mut performer, bytes);
+    }
+}
+
+struct ScreenPerformer<'a> {
+    screen: &'a mut Screen,
+    saved_cursor: &'a mut Option<Cursor>,
+}
+
+impl Perform for ScreenPerformer<'_> {
+    fn print(&mut self, character: char) {
+        self.screen.write_text(&character.to_string());
+    }
+
+    fn execute(&mut self, byte: u8) {
+        match byte {
+            b'\n' | 0x0b | 0x0c => self.screen.line_feed(),
+            b'\r' => self.screen.carriage_return(),
+            b'\t' => self.screen.write_text("\t"),
+            0x08 => self.screen.write_text("\u{0008}"),
+            _ => {}
+        }
+    }
+
+    fn csi_dispatch(
+        &mut self,
+        params: &Params,
+        intermediates: &[u8],
+        ignore: bool,
+        action: char,
+    ) {
+        if ignore || !intermediates.is_empty() { return; }
+
+        let values: Vec<u16> = params.iter()
+            .map(|parameter| parameter.first().copied().unwrap_or(0))
+            .collect();
+        let value = |index: usize, default: u16| {
+            values.get(index).copied().filter(|value| *value != 0).unwrap_or(default)
+        };
+
+        match action {
+            'A' => self.screen.move_cursor_up(value(0, 1) as usize),
+            'B' => self.screen.move_cursor_down(value(0, 1) as usize),
+            'C' => self.screen.move_cursor_forward(value(0, 1) as usize),
+            'D' => self.screen.move_cursor_back(value(0, 1) as usize),
+            'E' => {
+                self.screen.move_cursor_down(value(0, 1) as usize);
+                self.screen.carriage_return();
+            }
+            'F' => {
+                self.screen.move_cursor_up(value(0, 1) as usize);
+                self.screen.carriage_return();
+            }
+            'G' | '`' => {
+                let row = self.screen.cursor().row;
+                self.screen.set_cursor_position(value(0, 1).saturating_sub(1) as usize, row);
+            }
+            'd' => {
+                let column = self.screen.cursor().column;
+                self.screen.set_cursor_position(column, value(0, 1).saturating_sub(1) as usize);
+            }
+            'H' | 'f' => {
+                let row = value(0, 1).saturating_sub(1) as usize;
+                let column = value(1, 1).saturating_sub(1) as usize;
+                self.screen.set_cursor_position(column, row);
+            }
+            'J' => self.screen.erase_in_display(values.first().copied().unwrap_or(0)),
+            'K' => self.screen.erase_in_line(values.first().copied().unwrap_or(0)),
+            'S' => self.screen.scroll_up(value(0, 1) as usize),
+            'T' => self.screen.scroll_down(value(0, 1) as usize),
+            'm' => self.apply_sgr(&values),
+            's' => *self.saved_cursor = Some(self.screen.cursor()),
+            'u' => {
+                if let Some(cursor) = *self.saved_cursor {
+                    self.screen.set_cursor_position(cursor.column, cursor.row);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn esc_dispatch(&mut self, intermediates: &[u8], ignore: bool, byte: u8) {
+        if ignore || !intermediates.is_empty() { return; }
+        match byte {
+            b'7' => *self.saved_cursor = Some(self.screen.cursor()),
+            b'8' => {
+                if let Some(cursor) = *self.saved_cursor {
+                    self.screen.set_cursor_position(cursor.column, cursor.row);
+                }
+            }
+            b'D' => self.screen.line_feed(),
+            b'E' => {
+                self.screen.line_feed();
+                self.screen.carriage_return();
+            }
+            b'M' => self.screen.reverse_index(),
+            b'c' => self.screen.clear(),
+            _ => {}
+        }
+    }
+}
+
+impl ScreenPerformer<'_> {
+    fn apply_sgr(&mut self, params: &[u16]) {
+        let mut style = self.screen.style();
+        let mut index = 0;
+        if params.is_empty() {
+            self.screen.reset_style();
+            return;
+        }
+
+        while index < params.len() {
+            let code = params[index];
+            match code {
+                0 => style = Style::default(),
+                1 => style.bold = true,
+                3 => style.italic = true,
+                4 => style.underline = true,
+                7 => style.inverse = true,
+                22 => style.bold = false,
+                23 => style.italic = false,
+                24 => style.underline = false,
+                27 => style.inverse = false,
+                30..=37 => style.foreground = Color::Indexed((code - 30) as u8),
+                39 => style.foreground = Color::Default,
+                40..=47 => style.background = Color::Indexed((code - 40) as u8),
+                49 => style.background = Color::Default,
+                90..=97 => style.foreground = Color::Indexed((code - 90 + 8) as u8),
+                100..=107 => style.background = Color::Indexed((code - 100 + 8) as u8),
+                38 | 48 if index + 2 < params.len() => {
+                    let foreground = code == 38;
+                    match params[index + 1] {
+                        5 => {
+                            let color = Color::Indexed(params[index + 2].min(255) as u8);
+                            if foreground { style.foreground = color; }
+                            else { style.background = color; }
+                            index += 2;
+                        }
+                        2 if index + 4 < params.len() => {
+                            let color = Color::Rgb {
+                                r: params[index + 2].min(255) as u8,
+                                g: params[index + 3].min(255) as u8,
+                                b: params[index + 4].min(255) as u8,
+                            };
+                            if foreground { style.foreground = color; }
+                            else { style.background = color; }
+                            index += 4;
+                        }
+                        _ => {}
+                    }
+                }
+                _ => {}
+            }
+            index += 1;
+        }
+        self.screen.set_style(style);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn row(screen: &Screen, row: usize) -> String {
+        screen.row(row).unwrap().iter().map(|cell| cell.character).collect()
+    }
+
+    #[test]
+    fn parses_sgr_colors_and_text() {
+        let mut screen = Screen::new(12, 2, 10);
+        let mut parser = Parser::new();
+        parser.advance(&mut screen, b"\x1b[31;1mRED");
+        assert_eq!(&row(&screen, 0)[..3], "RED");
+        let style = screen.row(0).unwrap()[0].style;
+        assert_eq!(style.foreground, Color::Indexed(1));
+        assert!(style.bold);
+    }
+
+    #[test]
+    fn parses_cursor_position_and_overwrites() {
+        let mut screen = Screen::new(8, 2, 10);
+        let mut parser = Parser::new();
+        parser.advance(&mut screen, b"abcdef\x1b[1;3HXY");
+        assert_eq!(&row(&screen, 0)[..6], "abXYef");
+    }
+
+    #[test]
+    fn parses_erase_to_end_of_line() {
+        let mut screen = Screen::new(6, 1, 10);
+        let mut parser = Parser::new();
+        parser.advance(&mut screen, b"abcdef\x1b[1;3H\x1b[K");
+        assert_eq!(row(&screen, 0), "ab    ");
+    }
+
+    #[test]
+    fn parser_state_survives_split_input_buffers() {
+        let mut screen = Screen::new(8, 1, 10);
+        let mut parser = Parser::new();
+        parser.advance(&mut screen, b"\x1b[3");
+        parser.advance(&mut screen, b"2mOK");
+        assert_eq!(screen.row(0).unwrap()[0].style.foreground, Color::Indexed(2));
+        assert_eq!(&row(&screen, 0)[..2], "OK");
+    }
+
+    #[test]
+    fn parses_24_bit_foreground_color() {
+        let mut screen = Screen::new(4, 1, 10);
+        let mut parser = Parser::new();
+        parser.advance(&mut screen, b"\x1b[38;2;12;34;56mX");
+        assert_eq!(
+            screen.row(0).unwrap()[0].style.foreground,
+            Color::Rgb { r: 12, g: 34, b: 56 }
+        );
+    }
+}
