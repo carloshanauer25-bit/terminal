@@ -45,7 +45,7 @@ impl DesktopApp {
     fn description(self) -> &'static str {
         match self {
             Self::Terminal => "A home for oursh and terminal sessions.",
-            Self::Files => "Files, folders, and mounted volumes.",
+            Self::Files => "Browse files with Yazi in a managed terminal session.",
             Self::Browser => "A space for embedded web applications.",
             Self::Settings => "Customize the desktop and its behavior.",
         }
@@ -214,8 +214,25 @@ impl TerminalDesktop {
     }
 
     fn open_app(&mut self, app: DesktopApp) {
-        self.window_manager
+        let id = self
+            .window_manager
             .open_on_workspace(app, self.active_workspace);
+
+        let session = match app {
+            DesktopApp::Terminal => Some(TerminalPane::new()),
+            DesktopApp::Files => Some(TerminalPane::new_command("yazi", &[])),
+            DesktopApp::Browser | DesktopApp::Settings => None,
+        };
+        if let Some(session) = session {
+            match session {
+                Ok(pane) => {
+                    self.terminal_sessions.insert(id, pane);
+                }
+                Err(error) => {
+                    self.terminal_errors.insert(id, error.to_string());
+                }
+            }
+        }
         self.launcher_open = false;
     }
 
@@ -676,24 +693,23 @@ impl TerminalDesktop {
                     });
                     ui.separator();
                     match window.app {
-                        DesktopApp::Terminal => {
+                        DesktopApp::Terminal | DesktopApp::Files => {
                             if let Some(pane) = terminal_sessions.get_mut(&window.id) {
                                 pane.ui(ui, active_window == Some(window.id) && !launcher_open);
                             } else if let Some(error) = terminal_errors.get(&window.id) {
-                                ui.colored_label(Color32::LIGHT_RED, format!("Could not start oursh: {error}"));
-                                ui.label(RichText::new(
-                                    "Build all binaries with `cargo build --bins` so oursh is next to terminal-desktop.",
-                                ).size(11.0).color(MUTED));
+                                let command = if window.app == DesktopApp::Files { "yazi" } else { "oursh" };
+                                ui.colored_label(
+                                    Color32::LIGHT_RED,
+                                    format!("Could not start {}: {error}", window.app.title()),
+                                );
+                                ui.label(
+                                    RichText::new(format!("Make sure `{command}` is installed and available on PATH."))
+                                        .size(11.0)
+                                        .color(MUTED),
+                                );
                             } else {
                                 ui.label(RichText::new("Starting terminal session…").color(MUTED));
                             }
-                        }
-                        DesktopApp::Files => {
-                            ui.label(RichText::new("File manager integration is a later milestone.")
-                                .color(TEXT));
-                            ui.label(RichText::new(
-                                "This window is managed inside the desktop surface.",
-                            ).size(12.0).color(MUTED));
                         }
                         DesktopApp::Browser => {
                             ui.label(RichText::new(
