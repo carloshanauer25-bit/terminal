@@ -3,10 +3,10 @@
 use std::collections::{HashMap, HashSet};
 use std::fs::{self, OpenOptions};
 use std::io::Write;
-use std::path::{Path, PathBuf};
-use std::process::{Child, Command};
 #[cfg(unix)]
 use std::os::unix::process::CommandExt;
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum AppCategory {
@@ -100,7 +100,6 @@ impl DiscoveredApp {
                 .iter()
                 .any(|word| word.to_lowercase().contains(&query))
     }
-
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -256,9 +255,7 @@ impl AppRegistry {
             }
 
             #[cfg(unix)]
-            let still_running = process
-                .process_group
-                .is_some_and(process_group_exists);
+            let still_running = process.process_group.is_some_and(process_group_exists);
             #[cfg(not(unix))]
             let still_running = process.child.is_some();
 
