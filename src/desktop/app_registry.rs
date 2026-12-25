@@ -5,6 +5,8 @@ use std::fs::{self, OpenOptions};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command};
+#[cfg(unix)]
+use std::os::unix::process::CommandExt;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum AppCategory {
@@ -125,9 +127,14 @@ impl AppStatus {
     }
 }
 
+/// A launched GUI application and its process group.
 struct ManagedProcess {
     app_id: String,
-    child: Child,
+    child: Option<Child>,
+    #[cfg(unix)]
+    process_group: Option<i32>,
+    exit_code: Option<Option<i32>>,
+    failure: Option<String>,
 }
 
 #[derive(Default)]
@@ -190,12 +197,24 @@ impl AppRegistry {
         let Some(app) = self.apps.iter().find(|app| app.id == id) else {
             return Err(format!("Application '{id}' is no longer installed"));
         };
-        match app.launch() {
+        let mut command = Command::new(&app.executable);
+        command.args(&app.args);
+        // Give each GUI launch its own process group. Many Linux GUI launchers
+        // spawn a real application process and then exit; tracking the group
+        // avoids immediately reporting those applications as closed.
+        #[cfg(unix)]
+        command.process_group(0);
+
+        match command.spawn() {
             Ok(child) => {
                 let pid = child.id();
                 self.processes.push(ManagedProcess {
                     app_id: id.to_owned(),
-                    child,
+                    child: Some(child),
+                    #[cfg(unix)]
+                    process_group: Some(pid as i32),
+                    exit_code: None,
+                    failure: None,
                 });
                 self.statuses.insert(id.to_owned(), AppStatus::Running);
                 Ok(pid)
@@ -212,20 +231,37 @@ impl AppRegistry {
     pub fn poll_processes(&mut self) {
         let mut finished: Vec<(usize, String, ExitCode)> = Vec::new();
         for (index, process) in self.processes.iter_mut().enumerate() {
-            match process.child.try_wait() {
-                Ok(Some(status)) => finished.push((
-                    index,
-                    process.app_id.clone(),
-                    ExitCode::Exited(status.code()),
-                )),
-                Ok(None) => {}
-                Err(error) => finished.push((
-                    index,
-                    process.app_id.clone(),
-                    ExitCode::Error(error.to_string()),
-                )),
+            if let Some(child) = process.child.as_mut() {
+                match child.try_wait() {
+                    Ok(Some(status)) => {
+                        process.exit_code = Some(status.code());
+                        process.child = None;
+                    }
+                    Ok(None) => {}
+                    Err(error) => {
+                        process.failure = Some(error.to_string());
+                        process.child = None;
+                    }
+                }
+            }
+
+            #[cfg(unix)]
+            let still_running = process
+                .process_group
+                .is_some_and(process_group_exists);
+            #[cfg(not(unix))]
+            let still_running = process.child.is_some();
+
+            if !still_running {
+                let result = if let Some(message) = process.failure.take() {
+                    ExitCode::Error(message)
+                } else {
+                    ExitCode::Exited(process.exit_code.flatten())
+                };
+                finished.push((index, process.app_id.clone(), result));
             }
         }
+
         for (index, app_id, code) in finished.into_iter().rev() {
             self.processes.remove(index);
             match code {
@@ -273,6 +309,14 @@ impl AppRegistry {
         }
         Ok(())
     }
+}
+
+#[cfg(unix)]
+fn process_group_exists(process_group: i32) -> bool {
+    // A process group remains observable after its original launcher exits,
+    // as long as a child GUI process is still alive.
+    let result = unsafe { libc::kill(-process_group, 0) };
+    result == 0 || std::io::Error::last_os_error().raw_os_error() == Some(libc::EPERM)
 }
 
 enum ExitCode {
