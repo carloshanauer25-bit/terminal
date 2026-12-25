@@ -50,7 +50,7 @@ impl AppCategory {
             (&["System", "Settings", "Monitor"][..], Self::System),
             (&["Utility", "TextEditor", "FileManager", "TerminalEmulator"][..], Self::Utility),
         ] {
-            if names.iter().any(|name| categories.contains(name)) {
+            if names.iter().any(|name| categories.contains(*name)) {
                 return category;
             }
         }
