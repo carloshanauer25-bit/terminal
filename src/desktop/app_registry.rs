@@ -45,7 +45,10 @@ pub fn discover() -> Vec<DiscoveredApp> {
     directories.push(PathBuf::from("/var/lib/flatpak/exports/share/applications"));
 
     let desktops = std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default();
-    let desktops = desktops.split(':').filter(|s| !s.is_empty()).collect::<Vec<_>>();
+    let desktops = desktops
+        .split(':')
+        .filter(|s| !s.is_empty())
+        .collect::<Vec<_>>();
     let mut seen = HashSet::new();
     let mut apps = Vec::new();
 
@@ -73,19 +76,25 @@ fn data_directories() -> Vec<PathBuf> {
         .map(PathBuf::from)
         .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/share")))
         .unwrap_or_else(|| PathBuf::from(".local/share"));
-    let system = std::env::var("XDG_DATA_DIRS").unwrap_or_else(|_| "/usr/local/share:/usr/share".into());
+    let system =
+        std::env::var("XDG_DATA_DIRS").unwrap_or_else(|_| "/usr/local/share:/usr/share".into());
     let mut result = vec![home];
     result.extend(std::env::split_paths(&system));
     result
 }
 
 fn collect_desktop_files(directory: &Path, output: &mut Vec<PathBuf>) {
-    let Ok(entries) = fs::read_dir(directory) else { return };
+    let Ok(entries) = fs::read_dir(directory) else {
+        return;
+    };
     for entry in entries.flatten() {
         let path = entry.path();
         if entry.file_type().is_ok_and(|kind| kind.is_dir()) {
             collect_desktop_files(&path, output);
-        } else if path.extension().is_some_and(|extension| extension == "desktop") {
+        } else if path
+            .extension()
+            .is_some_and(|extension| extension == "desktop")
+        {
             output.push(path);
         }
     }
@@ -109,18 +118,28 @@ fn parse_entry(path: &Path, id: String, desktops: &[&str]) -> Option<DiscoveredA
         }
     }
 
-    if values.get("Type").is_some_and(|value| value != "Application")
+    if values
+        .get("Type")
+        .is_some_and(|value| value != "Application")
         || values.get("Hidden").is_some_and(|value| value == "true")
         || values.get("NoDisplay").is_some_and(|value| value == "true")
         || values.get("Terminal").is_some_and(|value| value == "true")
     {
         return None;
     }
-    let only_show = values.get("OnlyShowIn").map(|v| v.split(';').filter(|s| !s.is_empty()).collect::<Vec<_>>());
-    if only_show.as_ref().is_some_and(|allowed| !desktops.is_empty() && !desktops.iter().any(|d| allowed.contains(d))) {
+    let only_show = values
+        .get("OnlyShowIn")
+        .map(|v| v.split(';').filter(|s| !s.is_empty()).collect::<Vec<_>>());
+    if only_show.as_ref().is_some_and(|allowed| {
+        !desktops.is_empty() && !desktops.iter().any(|d| allowed.contains(d))
+    }) {
         return None;
     }
-    if values.get("NotShowIn").is_some_and(|hidden| desktops.iter().any(|d| hidden.split(';').any(|item| item == *d))) {
+    if values.get("NotShowIn").is_some_and(|hidden| {
+        desktops
+            .iter()
+            .any(|d| hidden.split(';').any(|item| item == *d))
+    }) {
         return None;
     }
 
@@ -207,12 +226,21 @@ fn shell_words(input: &str) -> Option<Vec<String>> {
         match (quote, ch) {
             (Some('"'), '\\') => escaped = true,
             (Some(q), c) if c == q => quote = None,
-            (None, '"' | '\'') => { quote = Some(ch); started = true; }
+            (None, '"' | '\'') => {
+                quote = Some(ch);
+                started = true;
+            }
             (None, '\\') => escaped = true,
             (None, c) if c.is_whitespace() => {
-                if started { words.push(std::mem::take(&mut current)); started = false; }
+                if started {
+                    words.push(std::mem::take(&mut current));
+                    started = false;
+                }
             }
-            (_, c) => { current.push(c); started = true; }
+            (_, c) => {
+                current.push(c);
+                started = true;
+            }
         }
     }
     if escaped || quote.is_some() {
@@ -230,13 +258,33 @@ mod tests {
 
     #[test]
     fn exec_parser_preserves_quoted_arguments_and_expands_name() {
-        let args = parse_exec("my-browser --profile \"Work Profile\" --name %c %%", "Browser", Path::new("/tmp/app.desktop")).unwrap();
-        assert_eq!(args, ["my-browser", "--profile", "Work Profile", "--name", "Browser", "%"]);
+        let args = parse_exec(
+            "my-browser --profile \"Work Profile\" --name %c %%",
+            "Browser",
+            Path::new("/tmp/app.desktop"),
+        )
+        .unwrap();
+        assert_eq!(
+            args,
+            [
+                "my-browser",
+                "--profile",
+                "Work Profile",
+                "--name",
+                "Browser",
+                "%"
+            ]
+        );
     }
 
     #[test]
     fn exec_parser_drops_file_placeholders_without_shelling_out() {
-        let args = parse_exec("viewer %f --title %c", "Image Viewer", Path::new("/tmp/viewer.desktop")).unwrap();
+        let args = parse_exec(
+            "viewer %f --title %c",
+            "Image Viewer",
+            Path::new("/tmp/viewer.desktop"),
+        )
+        .unwrap();
         assert_eq!(args, ["viewer", "--title", "Image Viewer"]);
     }
 
