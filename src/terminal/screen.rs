@@ -1,5 +1,7 @@
 use std::collections::VecDeque;
 
+use unicode_width::UnicodeWidthChar;
+
 /// A terminal color independent of any rendering backend.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Color {
@@ -32,6 +34,8 @@ pub struct Style {
 pub struct Cell {
     pub character: char,
     pub style: Style,
+    /// 0 marks a wide-character continuation cell; normal cells are 1 or 2.
+    pub width: u8,
 }
 
 impl Cell {
@@ -39,6 +43,7 @@ impl Cell {
         Self {
             character: ' ',
             style: Style::default(),
+            width: 1,
         }
     }
 }
@@ -386,19 +391,54 @@ impl Screen {
     }
 
     fn put_character(&mut self, character: char) {
-        if self.wrap_pending {
+        let cell_width = UnicodeWidthChar::width(character).unwrap_or(1).min(2);
+        if cell_width == 0 {
+            return;
+        }
+        let cell_width = if cell_width > self.width { 1 } else { cell_width };
+
+        if self.wrap_pending || self.cursor.column + cell_width > self.width {
             self.cursor.column = 0;
             self.line_feed();
         }
-        self.rows[self.cursor.row][self.cursor.column] = Cell {
+
+        let row = self.cursor.row;
+        let column = self.cursor.column;
+        self.clear_cell(row, column);
+        if cell_width == 2 {
+            self.clear_cell(row, column + 1);
+        }
+
+        self.rows[row][column] = Cell {
             character,
             style: self.current_style,
+            width: cell_width as u8,
         };
-        if self.cursor.column + 1 == self.width {
+        if cell_width == 2 {
+            self.rows[row][column + 1] = Cell {
+                character: ' ',
+                style: self.current_style,
+                width: 0,
+            };
+        }
+
+        let next_column = column + cell_width;
+        if next_column >= self.width {
+            self.cursor.column = self.width - 1;
             self.wrap_pending = true;
         } else {
-            self.cursor.column += 1;
+            self.cursor.column = next_column;
         }
+    }
+
+    fn clear_cell(&mut self, row: usize, column: usize) {
+        let cell = self.rows[row][column];
+        if cell.width == 0 && column > 0 {
+            self.rows[row][column - 1] = Cell::blank();
+        } else if cell.width == 2 && column + 1 < self.width {
+            self.rows[row][column + 1] = Cell::blank();
+        }
+        self.rows[row][column] = Cell::blank();
     }
 }
 
@@ -415,6 +455,15 @@ fn resize_rows(rows: &mut Vec<Vec<Cell>>, width: usize, height: usize) {
     rows.resize_with(height, || vec![Cell::blank(); width]);
     for row in rows {
         row.resize(width, Cell::blank());
+        for column in 0..row.len() {
+            if row[column].width == 2 && column + 1 >= width {
+                row[column] = Cell::blank();
+            } else if row[column].width == 0
+                && (column == 0 || row[column - 1].width != 2)
+            {
+                row[column] = Cell::blank();
+            }
+        }
     }
 }
 
