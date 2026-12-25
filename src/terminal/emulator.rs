@@ -36,11 +36,7 @@ impl Terminal {
     }
 
     /// Launch the user's configured shell, falling back to /bin/sh.
-    pub fn spawn_default(
-        width: usize,
-        height: usize,
-        scrollback_limit: usize,
-    ) -> io::Result<Self> {
+    pub fn spawn_default(width: usize, height: usize, scrollback_limit: usize) -> io::Result<Self> {
         let (columns, rows) = pty_dimensions(width, height)?;
         let session = PtySession::spawn_default(columns, rows)?;
 
@@ -101,10 +97,16 @@ fn pty_dimensions(width: usize, height: usize) -> io::Result<(u16, u16)> {
     }
 
     let columns = u16::try_from(width).map_err(|_| {
-        io::Error::new(io::ErrorKind::InvalidInput, "terminal width exceeds PTY limit")
+        io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "terminal width exceeds PTY limit",
+        )
     })?;
     let rows = u16::try_from(height).map_err(|_| {
-        io::Error::new(io::ErrorKind::InvalidInput, "terminal height exceeds PTY limit")
+        io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "terminal height exceeds PTY limit",
+        )
     })?;
 
     Ok((columns, rows))
