@@ -190,9 +190,7 @@ impl Screen {
                 .saturating_add(amount as usize)
                 .min(self.scrollback.len());
         } else {
-            self.scrollback_offset = self
-                .scrollback_offset
-                .saturating_sub(amount.unsigned_abs());
+            self.scrollback_offset = self.scrollback_offset.saturating_sub(amount.unsigned_abs());
         }
         previous != self.scrollback_offset
     }
@@ -210,8 +208,7 @@ impl Screen {
             return self.row(row);
         }
         let total_rows = self.scrollback.len() + self.height;
-        let first_visible = total_rows
-            .saturating_sub(self.height + self.scrollback_offset);
+        let first_visible = total_rows.saturating_sub(self.height + self.scrollback_offset);
         let index = first_visible + row;
         if index < self.scrollback.len() {
             self.scrollback_row(index)
@@ -427,7 +424,10 @@ impl Screen {
                     row.fill(Cell::blank());
                 }
             }
-            3 => { self.scrollback.clear(); self.scrollback_offset = 0; },
+            3 => {
+                self.scrollback.clear();
+                self.scrollback_offset = 0;
+            }
             _ => {
                 self.erase_in_line(0);
                 for row in &mut self.rows[self.cursor.row + 1..] {
