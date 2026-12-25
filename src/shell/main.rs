@@ -341,15 +341,52 @@ fn suggest_command_from(
 ) -> Option<String> {
     let mut matches = candidates
         .into_iter()
-        .map(|candidate| (edit_distance(command, &candidate), candidate))
-        .filter(|(distance, _)| *distance <= 2)
+        .map(|candidate| {
+            (
+                usize::from(!is_adjacent_transposition(command, &candidate)),
+                edit_distance(command, &candidate),
+                candidate,
+            )
+        })
+        .filter(|(_, distance, _)| *distance <= 2)
         .collect::<Vec<_>>();
-    matches.sort_by(|left, right| left.0.cmp(&right.0).then_with(|| left.1.cmp(&right.1)));
+    matches.sort_by(|left, right| {
+        left.0
+            .cmp(&right.0)
+            .then_with(|| left.1.cmp(&right.1))
+            .then_with(|| left.2.cmp(&right.2))
+    });
     let best = matches.first()?;
-    if matches.get(1).is_some_and(|next| next.0 == best.0) {
+    if matches
+        .get(1)
+        .is_some_and(|next| next.0 == best.0 && next.1 == best.1)
+    {
         return None;
     }
-    Some(best.1.clone())
+    Some(best.2.clone())
+}
+
+fn is_adjacent_transposition(left: &str, right: &str) -> bool {
+    let left = left.chars().collect::<Vec<_>>();
+    let right = right.chars().collect::<Vec<_>>();
+    if left.len() != right.len() {
+        return false;
+    }
+
+    let differences = left
+        .iter()
+        .zip(&right)
+        .enumerate()
+        .filter_map(|(index, (left, right))| (left != right).then_some(index))
+        .collect::<Vec<_>>();
+
+    matches!(
+        differences.as_slice(),
+        [first, second]
+            if second == &(first + 1)
+                && left[*first] == right[*second]
+                && left[*second] == right[*first]
+    )
 }
 
 fn edit_distance(left: &str, right: &str) -> usize {
@@ -843,7 +880,12 @@ mod tests {
 
     #[test]
     fn suggests_a_unique_close_command_without_auto_correcting() {
-        let candidates = vec!["ls".to_owned(), "less".to_owned(), "git".to_owned()];
+        let candidates = vec![
+            "sh".to_owned(),
+            "ls".to_owned(),
+            "less".to_owned(),
+            "git".to_owned(),
+        ];
         assert_eq!(suggest_command_from("sl", candidates), Some("ls".to_owned()));
     }
 
