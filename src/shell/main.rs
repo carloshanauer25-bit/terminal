@@ -276,7 +276,7 @@ fn execute_builtin(
             }
         }
         "pwd" => println!("{}", env::current_dir()?.display()),
-        "clear" => print!("\\x1b[2J\\x1b[H"),
+        "clear" => print!("\x1b[2J\x1b[H"),
         "help" => print_help(),
         "export" => {
             if let Some((name, value)) = arguments.get(1).and_then(|arg| arg.split_once('=')) {
