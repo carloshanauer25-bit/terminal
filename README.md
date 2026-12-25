@@ -29,6 +29,10 @@ cargo run --bin oursh
 
 oursh currently supports `cd`, `pwd`, `clear`, `export`, `help`, and `exit`, plus launching external programs. Tab completes built-in commands, executables found on `PATH`, and file paths; previous commands can be suggested from history. A small allowlist automatically fixes unambiguous common typos such as `sl` → `ls`, `gti` → `git`, and `claer` → `clear`. Other unknown commands are never silently rewritten: oursh offers a close match when one is available. Basic external-command pipelines (`|`), input/output redirection (`<`, `>`, `>>`, `2>`), command sequencing (`;`), and common DEC mouse tracking modes with SGR mouse reports, DEC focus reporting, and mouse-wheel scrollback navigation are supported. Mouse-wheel scrolling navigates primary-screen scrollback when an application has not enabled mouse tracking; mouse modifiers and text selection are still pending. Built-ins still run standalone and cannot yet be pipeline stages or redirection targets. It is an early shell, not yet a drop-in replacement for Bash or Zsh; basic `$NAME`/`${NAME}` and `~` expansion are supported without shell-style word splitting. Command substitution, scripting, and job control remain future work.
 
+### Reusing an established terminal core
+
+A small adapter for [Rio-VT](https://github.com/raphamorim/rio/tree/v0.5.32/rio-vt) is included and covered by smoke tests. Rio-VT provides a mature VT state machine, grid, scrollback, selection, search, and graphics-protocol handling without imposing its renderer. The adapter is currently an evaluation/migration path; the app still uses the original screen/parser until the Rio-VT renderer bridge is complete and verified. See [third-party notices](THIRD_PARTY_NOTICES.md).
+
 ## Development
 
 Requirements:
