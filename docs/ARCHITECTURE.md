@@ -5,7 +5,7 @@ The terminal is being developed as a traditional terminal emulator first. It is 
 ## Planned boundaries
 
 - **Window and input** — native window lifecycle, keyboard, mouse, focus, and resize events.
-- **Renderer** — GPU glyph atlas and shader rendering, with cell backgrounds/decorations currently composed in a CPU pixel buffer; independent from terminal semantics.
+- **Renderer** — GPU cell and glyph rendering with a cached texture atlas, shader, and geometry for backgrounds, underlines, and cursor; independent from terminal semantics.
 - **Terminal model** — visible screen, cursor and visibility state, cell attributes, primary/alternate buffers, and scrollback.
 - **VT parser** — incremental parsing of control sequences and dispatch into the terminal model.
 - **PTY/session** — launches the user's shell, transports bytes in both directions, and handles child-process lifecycle.
@@ -28,4 +28,4 @@ The PTY/session layer uses `portable-pty` to launch a shell, forward input, stre
 
 The VT parser uses the `vte` crate for incremental escape-sequence parsing. It currently handles common cursor movement, line/display erasing, scrolling, save/restore cursor, basic SGR attributes, indexed colors, 24-bit RGB colors, DEC alternate-screen switching, cursor visibility modes, and scrolling-region control.
 
-This is an early compatibility layer, not a complete VT implementation. The native window uses winit and a wgpu-backed pixels surface. Glyphs are rasterized once into a bounded GPU texture atlas and composited by a shader; backgrounds and decorations still use the CPU pixel buffer. The event loop uses paced redraws rather than continuously busy-polling. The bundled oursh shell is launched when its sibling executable is available. Full Unicode width handling, mouse reporting, clipboard integration, and broad VT compatibility remain incomplete.
+This is an early compatibility layer, not a complete VT implementation. The native window uses winit and a wgpu-backed pixels surface. Glyphs are rasterized once into a bounded GPU texture atlas. Cell backgrounds, glyphs, underlines, and the cursor are drawn by a wgpu shader pipeline; the pixels crate still provides the native presentation surface. The event loop uses paced redraws rather than continuously busy-polling. The bundled oursh shell is launched when its sibling executable is available. Full Unicode width handling, mouse reporting, clipboard integration, and broad VT compatibility remain incomplete.
