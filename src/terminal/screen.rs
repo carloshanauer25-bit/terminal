@@ -50,6 +50,15 @@ pub struct Cursor {
     pub row: usize,
 }
 
+#[derive(Clone, Debug)]
+struct ScreenBuffer {
+    rows: Vec<Vec<Cell>>,
+    scrollback: VecDeque<Vec<Cell>>,
+    cursor: Cursor,
+    current_style: Style,
+    wrap_pending: bool,
+}
+
 /// A fixed-size visible screen with bounded scrollback.
 #[derive(Clone, Debug)]
 pub struct Screen {
@@ -61,6 +70,8 @@ pub struct Screen {
     cursor: Cursor,
     current_style: Style,
     wrap_pending: bool,
+    primary: Option<ScreenBuffer>,
+    cursor_visible: bool,
 }
 
 impl Screen {
@@ -76,6 +87,8 @@ impl Screen {
             cursor: Cursor::default(),
             current_style: Style::default(),
             wrap_pending: false,
+            primary: None,
+            cursor_visible: true,
         }
     }
 
@@ -93,6 +106,49 @@ impl Screen {
 
     pub fn style(&self) -> Style {
         self.current_style
+    }
+
+    pub fn cursor_visible(&self) -> bool {
+        self.cursor_visible
+    }
+
+    pub fn set_cursor_visible(&mut self, visible: bool) {
+        self.cursor_visible = visible;
+    }
+
+    pub fn is_alternate_screen(&self) -> bool {
+        self.primary.is_some()
+    }
+
+    /// Switch to a clean alternate buffer while preserving the primary screen.
+    pub fn enter_alternate_screen(&mut self) {
+        if self.primary.is_some() {
+            return;
+        }
+
+        let primary = ScreenBuffer {
+            rows: std::mem::replace(
+                &mut self.rows,
+                vec![vec![Cell::blank(); self.width]; self.height],
+            ),
+            scrollback: std::mem::take(&mut self.scrollback),
+            cursor: std::mem::take(&mut self.cursor),
+            current_style: std::mem::take(&mut self.current_style),
+            wrap_pending: std::mem::take(&mut self.wrap_pending),
+        };
+        self.primary = Some(primary);
+    }
+
+    /// Restore the primary buffer after leaving the alternate screen.
+    pub fn leave_alternate_screen(&mut self) {
+        let Some(primary) = self.primary.take() else {
+            return;
+        };
+        self.rows = primary.rows;
+        self.scrollback = primary.scrollback;
+        self.cursor = primary.cursor;
+        self.current_style = primary.current_style;
+        self.wrap_pending = primary.wrap_pending;
     }
 
     pub fn scrollback_len(&self) -> usize {
@@ -291,6 +347,35 @@ mod tests {
             .iter()
             .map(|cell| cell.character)
             .collect()
+    }
+
+    #[test]
+    fn alternate_screen_preserves_and_restores_primary_content() {
+        let mut screen = Screen::new(8, 2, 10);
+        screen.write_text("primary");
+        let primary_cursor = screen.cursor();
+
+        screen.enter_alternate_screen();
+        assert!(screen.is_alternate_screen());
+        assert_eq!(line(&screen, 0), "        ");
+        screen.write_text("alternate");
+        assert_eq!(line(&screen, 0), "alternat");
+
+        screen.leave_alternate_screen();
+        assert!(!screen.is_alternate_screen());
+        assert_eq!(line(&screen, 0), "primary ");
+        assert_eq!(screen.cursor(), primary_cursor);
+    }
+
+    #[test]
+    fn alternate_screen_entry_is_idempotent() {
+        let mut screen = Screen::new(8, 1, 10);
+        screen.enter_alternate_screen();
+        screen.write_text("one");
+        screen.enter_alternate_screen();
+        assert_eq!(line(&screen, 0), "one     ");
+        screen.leave_alternate_screen();
+        assert_eq!(line(&screen, 0), "        ");
     }
 
     #[test]
