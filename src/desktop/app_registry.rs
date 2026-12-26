@@ -88,6 +88,7 @@ pub struct DiscoveredApp {
     pub keywords: Vec<String>,
     pub startup_wm_class: Option<String>,
     pub dbus_activatable: bool,
+    pub terminal: bool,
 }
 
 impl DiscoveredApp {
@@ -548,6 +549,7 @@ fn discover_steam_games(apps: &[DiscoveredApp]) -> Vec<DiscoveredApp> {
                 keywords: vec!["steam".to_owned(), "game".to_owned()],
                 startup_wm_class: Some(format!("steam_app_{app_id}")),
                 dbus_activatable: false,
+                terminal: false,
             });
         }
     }
@@ -645,7 +647,6 @@ fn parse_entry(path: &Path, id: String, desktops: &[&str]) -> Option<DiscoveredA
         .is_some_and(|value| value != "Application")
         || values.get("Hidden").is_some_and(|value| value == "true")
         || values.get("NoDisplay").is_some_and(|value| value == "true")
-        || values.get("Terminal").is_some_and(|value| value == "true")
     {
         return None;
     }
@@ -666,9 +667,13 @@ fn parse_entry(path: &Path, id: String, desktops: &[&str]) -> Option<DiscoveredA
     }
 
     let name = values.get("Name")?.clone();
-    let dbus_activatable = values
-        .get("DBusActivatable")
-        .is_some_and(|value| value.eq_ignore_ascii_case("true"))
+    let terminal = values
+        .get("Terminal")
+        .is_some_and(|value| value.eq_ignore_ascii_case("true"));
+    let dbus_activatable = !terminal
+        && values
+            .get("DBusActivatable")
+            .is_some_and(|value| value.eq_ignore_ascii_case("true"))
         && valid_dbus_name(id.strip_suffix(".desktop").unwrap_or(&id));
     let (executable, argv) = if dbus_activatable {
         // Per the Desktop Entry Specification, Exec is ignored for
@@ -718,6 +723,7 @@ fn parse_entry(path: &Path, id: String, desktops: &[&str]) -> Option<DiscoveredA
         keywords,
         startup_wm_class: values.get("StartupWMClass").cloned(),
         dbus_activatable,
+        terminal,
     })
 }
 
@@ -834,6 +840,7 @@ mod tests {
             keywords: Vec::new(),
             startup_wm_class: Some("firefox".into()),
             dbus_activatable: false,
+            terminal: false,
         };
         let registry = AppRegistry {
             apps: vec![app],
