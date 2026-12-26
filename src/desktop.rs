@@ -803,14 +803,30 @@ impl TerminalDesktop {
         } else {
             let external_windows = self.window_backend.windows().to_vec();
             for window in external_windows {
+                let managed_app = window
+                    .process_group
+                    .and_then(|group| self.app_registry.app_for_process_group(group));
                 ui.horizontal(|ui| {
                     ui.vertical(|ui| {
                         ui.label(RichText::new(&window.title).strong().color(TEXT));
+                        let owner = managed_app
+                            .as_deref()
+                            .unwrap_or(&window.app_id);
                         ui.label(
-                            RichText::new(format!("{} · window {}", window.app_id, window.id))
-                                .size(10.0)
-                                .color(MUTED),
+                            RichText::new(format!(
+                                "{} · window {}{}",
+                                owner,
+                                window.id,
+                                window.workspace_id
+                                    .map(|workspace| format!(" · workspace id {workspace}"))
+                                    .unwrap_or_default()
+                            ))
+                            .size(10.0)
+                            .color(MUTED),
                         );
+                        if managed_app.is_some() {
+                            ui.label(RichText::new("LAUNCHED BY TERMINAL DESKTOP").size(9.0).color(GREEN));
+                        }
                     });
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                         if ui.small_button("Close").clicked() {
@@ -819,11 +835,26 @@ impl TerminalDesktop {
                             }
                             self.window_backend.refresh_now();
                         }
+                        if ui.small_button("Fullscreen").clicked() {
+                            if let Err(error) = self.window_backend.toggle_fullscreen(window.id) {
+                                self.discovery_errors.push(error);
+                            }
+                        }
                         if ui.small_button("Focus").clicked() {
                             if let Err(error) = self.window_backend.focus(window.id) {
                                 self.discovery_errors.push(error);
                             }
                         }
+                        ui.menu_button("Move to", |ui| {
+                            for workspace in 1..=self.workspace_count {
+                                if ui.button(format!("Workspace {workspace}")).clicked() {
+                                    if let Err(error) = self.window_backend.move_to_workspace(window.id, workspace) {
+                                        self.discovery_errors.push(error);
+                                    }
+                                    ui.close();
+                                }
+                            }
+                        });
                         if window.is_focused {
                             ui.label(RichText::new("FOCUSED").size(9.0).color(GREEN));
                         }
