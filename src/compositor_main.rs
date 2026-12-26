@@ -24,7 +24,7 @@ use std::{
 };
 
 use move_grab::MoveSurfaceGrab;
-use resize_grab::ResizeSurfaceGrab;
+use resize_grab::{ResizeEdge as GrabResizeEdge, ResizeSurfaceGrab};
 use smithay::{
     backend::{
         input::{
@@ -91,7 +91,7 @@ use smithay::{
     },
     xwayland::{
         X11Surface, X11Wm, XWayland, XWaylandEvent, XwmHandler,
-        xwm::{Reorder, ResizeEdge, XwmId},
+        xwm::{Reorder, ResizeEdge as X11ResizeEdge, XwmId},
     },
 };
 
@@ -343,10 +343,48 @@ impl XwmHandler for Compositor {
     fn resize_request(
         &mut self,
         _xwm: XwmId,
-        _surface: X11Surface,
+        surface: X11Surface,
         _button: u32,
-        _edges: ResizeEdge,
+        edges: X11ResizeEdge,
     ) {
+        let Some(pointer) = self.seat.get_pointer() else {
+            return;
+        };
+        let Some(start_data) = pointer.grab_start_data() else {
+            return;
+        };
+        let Some(window) = self
+            .space
+            .elements()
+            .find(|window| {
+                window
+                    .x11_surface()
+                    .is_some_and(|candidate| candidate == &surface)
+            })
+            .cloned()
+        else {
+            return;
+        };
+        let Some(location) = self.space.element_location(&window) else {
+            return;
+        };
+        let grab_edges = match edges {
+            X11ResizeEdge::Top => GrabResizeEdge::TOP,
+            X11ResizeEdge::Bottom => GrabResizeEdge::BOTTOM,
+            X11ResizeEdge::Left => GrabResizeEdge::LEFT,
+            X11ResizeEdge::TopLeft => GrabResizeEdge::TOP_LEFT,
+            X11ResizeEdge::BottomLeft => GrabResizeEdge::BOTTOM_LEFT,
+            X11ResizeEdge::Right => GrabResizeEdge::RIGHT,
+            X11ResizeEdge::TopRight => GrabResizeEdge::TOP_RIGHT,
+            X11ResizeEdge::BottomRight => GrabResizeEdge::BOTTOM_RIGHT,
+        };
+        let initial_rect = Rectangle::new(location, window.geometry().size);
+        pointer.set_grab(
+            self,
+            ResizeSurfaceGrab::start_x11(start_data, window, surface, grab_edges, initial_rect),
+            SERIAL_COUNTER.next_serial(),
+            Focus::Clear,
+        );
     }
 
     fn move_request(&mut self, _xwm: XwmId, surface: X11Surface, _button: u32) {
