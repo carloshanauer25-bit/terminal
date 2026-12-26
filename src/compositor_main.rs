@@ -122,6 +122,7 @@ struct ManagedWindow {
     fullscreen: bool,
     maximized: bool,
     restore_geometry: Option<(Point<i32, Logical>, smithay::utils::Size<i32, Logical>)>,
+    fullscreen_restore_geometry: Option<(Point<i32, Logical>, smithay::utils::Size<i32, Logical>)>,
 }
 
 #[derive(Default)]
@@ -169,6 +170,7 @@ impl XdgShellHandler for Compositor {
                 fullscreen: false,
                 maximized: false,
                 restore_geometry: None,
+                fullscreen_restore_geometry: None,
             },
         );
         self.focused_window = Some(id);
@@ -863,27 +865,66 @@ fn handle_window_command(
         }
         "fullscreen" => {
             let id = id.ok_or_else(|| "fullscreen requires a window id".to_owned())?;
-            let window = state
-                .windows
-                .get(&id)
-                .ok_or_else(|| format!("unknown window {id}"))?
-                .window
-                .clone();
-            let managed = state.windows.get_mut(&id).expect("validated window");
-            managed.fullscreen = !managed.fullscreen;
-            let fullscreen = managed.fullscreen;
+            let (window, fullscreen, workspace, minimized, location) = {
+                let managed = state
+                    .windows
+                    .get(&id)
+                    .ok_or_else(|| format!("unknown window {id}"))?;
+                (
+                    managed.window.clone(),
+                    managed.fullscreen,
+                    managed.workspace,
+                    managed.minimized,
+                    managed.location,
+                )
+            };
+            let visible = workspace == state.active_workspace && !minimized;
             let toplevel = window
                 .toplevel()
+                .cloned()
                 .ok_or_else(|| "window has no Wayland toplevel".to_owned())?;
-            toplevel.with_pending_state(|pending| {
-                if fullscreen {
-                    pending.states.set(xdg_toplevel::State::Fullscreen);
-                } else {
+            if fullscreen {
+                let (restore_location, restore_size) = state
+                    .windows
+                    .get_mut(&id)
+                    .expect("validated window")
+                    .fullscreen_restore_geometry
+                    .take()
+                    .ok_or_else(|| "window has no saved fullscreen geometry".to_owned())?;
+                let managed = state.windows.get_mut(&id).expect("validated window");
+                managed.fullscreen = false;
+                managed.location = restore_location;
+                toplevel.with_pending_state(|pending| {
                     pending.states.unset(xdg_toplevel::State::Fullscreen);
+                    pending.size = Some(restore_size);
+                });
+                if visible {
+                    state.space.map_element(window, restore_location, true);
+                    state.focused_window = Some(id);
                 }
-            });
+            } else {
+                let output_mode = state
+                    .output
+                    .as_ref()
+                    .and_then(Output::current_mode)
+                    .ok_or_else(|| "compositor output has no current mode".to_owned())?;
+                let size = window.geometry().size;
+                let fullscreen_size = (output_mode.size.w, output_mode.size.h).into();
+                let managed = state.windows.get_mut(&id).expect("validated window");
+                managed.fullscreen_restore_geometry = Some((location, size));
+                managed.fullscreen = true;
+                managed.location = (0, 0).into();
+                toplevel.with_pending_state(|pending| {
+                    pending.states.set(xdg_toplevel::State::Fullscreen);
+                    pending.size = Some(fullscreen_size);
+                });
+                if visible {
+                    state.space.map_element(window, (0, 0), true);
+                    state.focused_window = Some(id);
+                }
+            }
             toplevel.send_configure();
-            Ok(serde_json::json!({ "id": id, "fullscreen": fullscreen }))
+            Ok(serde_json::json!({ "id": id, "fullscreen": !fullscreen }))
         }
         "resize" => {
             let id = id.ok_or_else(|| "resize requires a window id".to_owned())?;
