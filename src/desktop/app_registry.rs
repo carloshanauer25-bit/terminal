@@ -294,11 +294,13 @@ impl AppRegistry {
 
         match command.spawn() {
             Ok(child) => {
+                #[cfg(unix)]
+                let process_group = Some(child.id() as i32);
                 self.processes.push(ManagedProcess {
                     app_id: id.to_owned(),
                     child: Some(child),
                     #[cfg(unix)]
-                    process_group: Some(pid as i32),
+                    process_group,
                     exit_code: None,
                     failure: None,
                 });
