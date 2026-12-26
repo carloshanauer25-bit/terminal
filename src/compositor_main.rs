@@ -1026,10 +1026,6 @@ fn main() -> Result<(), Box<dyn Error>> {
 
     // Keep this process connected to the host display for its nested output.
     // Only child GUI applications receive Terminal's private WAYLAND_DISPLAY.
-    let control_listener = UnixListener::bind(&control_path)?;
-    control_listener.set_nonblocking(true)?;
-    use std::os::unix::fs::PermissionsExt;
-    std::fs::set_permissions(&control_path, std::fs::Permissions::from_mode(0o600))?;
 
     let (mut backend, mut winit) = winit::init::<GlesRenderer>()?;
     let mode = Mode {
@@ -1058,7 +1054,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let mut clients = Vec::new();
     let mut calloop: EventLoop<'static, Compositor> = EventLoop::try_new()?;
     let calloop_handle = calloop.handle();
-    match XWayland::spawn(
+    let xwayland_spawned = match XWayland::spawn(
         &display_handle,
         None,
         std::iter::empty::<(String, String)>(),
@@ -1085,11 +1081,27 @@ fn main() -> Result<(), Box<dyn Error>> {
                 },
                 XWaylandEvent::Error => eprintln!("Terminal: XWayland failed to start"),
             })?;
+            true
         }
         Err(error) => {
             eprintln!("Terminal: XWayland is unavailable; X11 apps are disabled: {error}");
+            false
+        }
+    };
+    if xwayland_spawned {
+        let startup_deadline = Instant::now() + std::time::Duration::from_secs(3);
+        while state.xdisplay.is_none() && Instant::now() < startup_deadline {
+            calloop.dispatch(std::time::Duration::from_millis(20), &mut state)?;
         }
     }
+    // Publish the control socket only after XWayland has had a chance to become
+    // ready. The first X11 app launch can then inherit Terminal's DISPLAY rather
+    // than racing the X server startup or escaping to the host display.
+    let control_listener = UnixListener::bind(&control_path)?;
+    control_listener.set_nonblocking(true)?;
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::set_permissions(&control_path, std::fs::Permissions::from_mode(0o600))?;
+
     let start_time = Instant::now();
     let mut children = Vec::new();
     if !initial_command.is_empty() {
@@ -1097,7 +1109,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             &initial_command[0],
             &initial_command[1..],
             &socket_name,
-            None,
+            state.xdisplay,
         )?);
     }
 
