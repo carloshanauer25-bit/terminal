@@ -7,7 +7,10 @@
 use std::{
     error::Error,
     io::{Read, Write},
-    os::unix::{net::{UnixListener, UnixStream}, process::CommandExt},
+    os::unix::{
+        net::{UnixListener, UnixStream},
+        process::CommandExt,
+    },
     path::PathBuf,
     process::{Child, Command},
     sync::Arc,
@@ -253,7 +256,10 @@ fn main() -> Result<(), Box<dyn Error>> {
     let start_time = Instant::now();
     let mut children = Vec::new();
     if !initial_command.is_empty() {
-        children.push(spawn_application(&initial_command[0], &initial_command[1..])?);
+        children.push(spawn_application(
+            &initial_command[0],
+            &initial_command[1..],
+        )?);
     }
 
     loop {
@@ -410,7 +416,9 @@ fn spawn_application(
 fn handle_launch_request(stream: &mut UnixStream, children: &mut Vec<Child>) {
     let result = (|| -> Result<i32, String> {
         let mut request = String::new();
-        stream.read_to_string(&mut request).map_err(|error| error.to_string())?;
+        stream
+            .read_to_string(&mut request)
+            .map_err(|error| error.to_string())?;
         let value: serde_json::Value =
             serde_json::from_str(&request).map_err(|error| error.to_string())?;
         let executable = value
