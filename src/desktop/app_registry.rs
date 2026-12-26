@@ -456,7 +456,6 @@ pub fn discover() -> Vec<DiscoveredApp> {
     apps
 }
 
-
 fn discover_appimages(apps: &[DiscoveredApp]) -> Vec<DiscoveredApp> {
     let mut directories = vec![PathBuf::from("/opt")];
     if let Some(home) = std::env::var_os("HOME") {
@@ -970,6 +969,27 @@ mod tests {
         assert!(app.dbus_activatable);
         assert!(app.executable.is_empty());
         assert!(app.args.is_empty());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn appimage_scanner_finds_executable_images() {
+        let directory = std::env::temp_dir().join(format!(
+            "terminal-desktop-appimages-{}",
+            std::process::id()
+        ));
+        fs::create_dir_all(&directory).unwrap();
+        let appimage = directory.join("Example.AppImage");
+        fs::write(&appimage, b"fixture").unwrap();
+        let mut permissions = fs::metadata(&appimage).unwrap().permissions();
+        permissions.set_mode(0o755);
+        fs::set_permissions(&appimage, permissions).unwrap();
+
+        let found = collect_appimages(&directory, 2);
+        assert_eq!(found, vec![appimage.clone()]);
+        assert!(is_executable_file(&appimage));
+
+        let _ = fs::remove_dir_all(directory);
     }
 
     #[test]
