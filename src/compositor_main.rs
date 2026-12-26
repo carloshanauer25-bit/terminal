@@ -42,7 +42,10 @@ use smithay::{
         },
         winit::{self, WinitEvent},
     },
-    desktop::{Space, Window},
+    desktop::{
+        find_popup_root_surface, get_popup_toplevel_coords, PopupKeyboardGrab, PopupKind,
+        PopupManager, PopupPointerGrab, Space, Window, WindowSurfaceType,
+    },
     input::{
         Seat, SeatHandler, SeatState,
         keyboard::FilterResult,
@@ -87,6 +90,7 @@ use smithay::{
 struct Compositor {
     compositor_state: CompositorState,
     xdg_shell_state: XdgShellState,
+    popups: PopupManager,
     shm_state: ShmState,
     seat_state: SeatState<Self>,
     data_device_state: DataDeviceState,
@@ -500,6 +504,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let mut state = Compositor {
         compositor_state,
         xdg_shell_state: XdgShellState::new::<Compositor>(&display_handle),
+        popups: PopupManager::default(),
         shm_state,
         seat_state,
         data_device_state: DataDeviceState::new::<Compositor>(&display_handle),
