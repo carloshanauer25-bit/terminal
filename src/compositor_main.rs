@@ -801,7 +801,7 @@ fn handle_window_command(
         }
         "maximize" => {
             let id = id.ok_or_else(|| "maximize requires a window id".to_owned())?;
-            let (window, maximized, workspace, minimized, current_location) = {
+            let (window, maximized, workspace, minimized, fullscreen, current_location) = {
                 let managed = state
                     .windows
                     .get(&id)
@@ -811,9 +811,13 @@ fn handle_window_command(
                     managed.maximized,
                     managed.workspace,
                     managed.minimized,
+                    managed.fullscreen,
                     managed.location,
                 )
             };
+            if fullscreen {
+                return Err("cannot change maximize state while the window is fullscreen".to_owned());
+            }
             let visible = workspace == state.active_workspace && !minimized;
             let toplevel = window
                 .toplevel()
