@@ -450,8 +450,10 @@ pub fn discover() -> Vec<DiscoveredApp> {
             }
         }
     }
-    apps.extend(discover_steam_games(&apps));
-    apps.extend(discover_appimages(&apps));
+    let steam_games = discover_steam_games(&apps);
+    apps.extend(steam_games);
+    let appimages = discover_appimages(&apps);
+    apps.extend(appimages);
     apps.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
     apps
 }
