@@ -4,6 +4,8 @@ use std::collections::{HashMap, HashSet};
 use std::fs::{self, OpenOptions};
 use std::io::Write;
 #[cfg(unix)]
+use std::os::unix::fs::PermissionsExt;
+#[cfg(unix)]
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command};
@@ -449,8 +451,99 @@ pub fn discover() -> Vec<DiscoveredApp> {
         }
     }
     apps.extend(discover_steam_games(&apps));
+    apps.extend(discover_appimages(&apps));
     apps.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
     apps
+}
+
+
+fn discover_appimages(apps: &[DiscoveredApp]) -> Vec<DiscoveredApp> {
+    let mut directories = vec![PathBuf::from("/opt")];
+    if let Some(home) = std::env::var_os("HOME") {
+        let home = PathBuf::from(home);
+        directories.extend([
+            home.join("Applications"),
+            home.join("Apps"),
+            home.join(".local/bin"),
+            home.join(".local/share/appimages"),
+        ]);
+    }
+
+    let known_executables = apps
+        .iter()
+        .map(|app| {
+            let path = PathBuf::from(&app.executable);
+            path.canonicalize().unwrap_or(path)
+        })
+        .collect::<HashSet<_>>();
+    let mut seen = HashSet::new();
+    let mut discovered = Vec::new();
+    for directory in directories {
+        for path in collect_appimages(&directory, 2) {
+            let canonical = path.canonicalize().unwrap_or(path.clone());
+            if !seen.insert(canonical.clone())
+                || known_executables.contains(&canonical)
+                || !is_executable_file(&canonical)
+            {
+                continue;
+            }
+            let Some(name) = canonical.file_stem().and_then(|name| name.to_str()) else {
+                continue;
+            };
+            let mut app = DiscoveredApp {
+                id: format!("appimage:{}", canonical.display()),
+                name: name.to_owned(),
+                comment: "AppImage application".to_owned(),
+                icon: None,
+                executable: canonical.to_string_lossy().into_owned(),
+                args: Vec::new(),
+                source: canonical,
+                category: AppCategory::Other,
+                keywords: vec!["appimage".to_owned()],
+                startup_wm_class: None,
+                dbus_activatable: false,
+                terminal: false,
+            };
+            // AppImage entries are direct executable launches, never shell commands.
+            app.args.clear();
+            discovered.push(app);
+        }
+    }
+    discovered
+}
+
+fn collect_appimages(directory: &Path, depth: usize) -> Vec<PathBuf> {
+    let Ok(entries) = fs::read_dir(directory) else {
+        return Vec::new();
+    };
+    let mut paths = Vec::new();
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if entry.file_type().is_ok_and(|kind| kind.is_dir()) && depth > 0 {
+            if entry.file_name().to_string_lossy().starts_with('.') {
+                continue;
+            }
+            paths.extend(collect_appimages(&path, depth - 1));
+        } else if path
+            .extension()
+            .is_some_and(|extension| extension.eq_ignore_ascii_case("AppImage"))
+        {
+            paths.push(path);
+        }
+    }
+    paths
+}
+
+#[cfg(unix)]
+fn is_executable_file(path: &Path) -> bool {
+    fs::metadata(path).is_ok_and(|metadata| {
+        metadata.is_file() && metadata.permissions().mode() & 0o111 != 0
+    })
+}
+
+#[cfg(not(unix))]
+fn is_executable_file(path: &Path) -> bool {
+    path.is_file()
 }
 
 fn discover_steam_games(apps: &[DiscoveredApp]) -> Vec<DiscoveredApp> {
@@ -877,6 +970,13 @@ mod tests {
         assert!(app.dbus_activatable);
         assert!(app.executable.is_empty());
         assert!(app.args.is_empty());
+    }
+
+    #[test]
+    fn appimage_extension_is_detected_case_insensitively() {
+        let path = Path::new("/home/user/Applications/Example.AppImage");
+        assert_eq!(path.extension().and_then(|value| value.to_str()), Some("AppImage"));
+        assert_eq!(path.file_stem().and_then(|value| value.to_str()), Some("Example"));
     }
 
     #[test]
