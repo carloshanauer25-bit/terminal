@@ -265,6 +265,11 @@ impl TerminalDesktop {
             }
         } else if let Err(error) = self.app_registry.launch(id) {
             self.discovery_errors.push(format!("{id}: {error}"));
+        } else {
+            if let Err(error) = self.window_backend.set_workspace(self.active_workspace) {
+                self.discovery_errors.push(error);
+            }
+            self.window_backend.refresh_now();
         }
         self.launcher_open = false;
     }
@@ -294,6 +299,11 @@ impl TerminalDesktop {
                     .launch_command("builtin:steam", "steam", &[])
             {
                 self.discovery_errors.push(format!("Steam: {error}"));
+            } else {
+                if let Err(error) = self.window_backend.set_workspace(self.active_workspace) {
+                    self.discovery_errors.push(error);
+                }
+                self.window_backend.refresh_now();
             }
             self.launcher_open = false;
             return;
@@ -352,6 +362,12 @@ impl TerminalDesktop {
                     .clicked()
                 {
                     self.active_workspace = workspace;
+                    if self.window_backend.available() {
+                        if let Err(error) = self.window_backend.set_workspace(workspace) {
+                            self.discovery_errors.push(error);
+                        }
+                        self.window_backend.refresh_now();
+                    }
                 }
             }
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
@@ -1319,7 +1335,7 @@ impl eframe::App for TerminalDesktop {
         } else if next_workspace {
             self.active_workspace = self.active_workspace % self.workspace_count + 1;
         }
-        if previous_workspace || next_workspace {
+        if (previous_workspace || next_workspace) && self.window_backend.available() {
             if let Err(error) = self.window_backend.set_workspace(self.active_workspace) {
                 self.discovery_errors.push(error);
             }
