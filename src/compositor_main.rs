@@ -89,8 +89,29 @@ struct Compositor {
     windows: std::collections::HashMap<u64, ManagedWindow>,
     active_workspace: u32,
     focused_window: Option<u64>,
+    next_window_id: u64,
     pointer_location: Point<f64, Logical>,
     seat: Seat<Self>,
+}
+
+impl Compositor {
+    fn window_id(&self, window: &Window) -> Option<u64> {
+        let surface = window.toplevel()?.wl_surface();
+        self.windows.iter().find_map(|(id, managed)| {
+            managed
+                .window
+                .toplevel()
+                .filter(|toplevel| toplevel.wl_surface() == surface)
+                .map(|_| *id)
+        })
+    }
+
+    fn topmost_window_id(&self) -> Option<u64> {
+        self.space
+            .elements()
+            .next_back()
+            .and_then(|window| self.window_id(window))
+    }
 }
 
 struct ManagedWindow {
@@ -134,7 +155,8 @@ impl XdgShellHandler for Compositor {
         let index = self.windows.len() as i32;
         let offset = 36 + (index % 8) * 28;
         let window = Window::new_wayland_window(surface);
-        let id = window.id() as u64;
+        let id = self.next_window_id;
+        self.next_window_id = self.next_window_id.saturating_add(1);
         self.space
             .map_element(window.clone(), (offset, offset), true);
         self.windows.insert(
@@ -173,11 +195,7 @@ impl XdgShellHandler for Compositor {
                 self.space.unmap_elem(&managed.window);
             }
             if self.focused_window == Some(id) {
-                self.focused_window = self
-                    .space
-                    .elements()
-                    .next_back()
-                    .map(|window| window.id() as u64);
+                self.focused_window = self.topmost_window_id();
                 let surface = self
                     .space
                     .elements()
@@ -322,6 +340,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         windows: std::collections::HashMap::new(),
         active_workspace: 1,
         focused_window: None,
+        next_window_id: 1,
         pointer_location: (0.0, 0.0).into(),
         seat,
     };
@@ -429,14 +448,15 @@ fn main() -> Result<(), Box<dyn Error>> {
                 if event.state() == ButtonState::Pressed {
                     if let Some((window, _)) = state.space.element_under(state.pointer_location) {
                         let window = window.clone();
-                        let id = window.id() as u64;
-                        state.space.raise_element(&window, true);
-                        state.focused_window = Some(id);
-                        if let Some(surface) = window
-                            .toplevel()
-                            .map(|toplevel| toplevel.wl_surface().clone())
-                        {
-                            keyboard.set_focus(&mut state, Some(surface), serial);
+                        if let Some(id) = state.window_id(&window) {
+                            state.space.raise_element(&window, true);
+                            state.focused_window = Some(id);
+                            if let Some(surface) = window
+                                .toplevel()
+                                .map(|toplevel| toplevel.wl_surface().clone())
+                            {
+                                keyboard.set_focus(&mut state, Some(surface), serial);
+                            }
                         }
                     }
                 }
@@ -709,10 +729,7 @@ fn handle_window_command(
                 .minimized = true;
             if state.focused_window == Some(id) {
                 state.focused_window = state
-                    .space
-                    .elements()
-                    .next_back()
-                    .map(|window| window.id() as u64);
+                    .topmost_window_id();
                 let surface = state
                     .space
                     .elements()
@@ -918,10 +935,7 @@ fn handle_window_command(
                 state.space.map_element(window, location, false);
             }
             state.focused_window = state
-                .space
-                .elements()
-                .next_back()
-                .map(|window| window.id() as u64);
+                .topmost_window_id();
             if let Some(surface) = state
                 .space
                 .elements()
@@ -964,10 +978,7 @@ fn handle_window_command(
                 state.space.unmap_elem(&window);
                 if state.focused_window == Some(id) {
                     state.focused_window = state
-                        .space
-                        .elements()
-                        .next_back()
-                        .map(|window| window.id() as u64);
+                        .topmost_window_id();
                     let surface = state
                         .space
                         .elements()
