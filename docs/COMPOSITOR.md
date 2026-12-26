@@ -53,6 +53,19 @@ Use Smithay as the initial protocol/backend building-block candidate. Smithay is
 Reference: https://github.com/Smithay/smithay
 Documentation: https://docs.rs/smithay/
 
+## Nested session launcher
+
+The `terminal-session` binary is the first end-to-end session entry point for development. It starts the nested `terminal-compositor`, waits until the compositor control socket and private Wayland socket are ready, then launches `terminal-desktop` with its GUI toolkit backends directed to that private Wayland display. The desktop shell is therefore a Wayland client managed and rendered by Terminal's compositor, rather than a second top-level window on the host desktop.
+
+Build and run the nested session from a graphical Linux session:
+
+```sh
+cargo build --features compositor --bins
+./target/debug/terminal-session
+```
+
+Closing Terminal Desktop stops the nested compositor. This launcher intentionally does not change the user's login session, install a display manager entry, or start a DRM/KMS backend. It is a development integration step, not the standalone session implementation.
+
 ## Development safety
 
 - Never replace the user's login session or host compositor during development.
