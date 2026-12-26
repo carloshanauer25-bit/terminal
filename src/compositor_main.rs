@@ -1010,11 +1010,8 @@ fn main() -> Result<(), Box<dyn Error>> {
                 XWaylandEvent::Ready {
                     x11_socket,
                     display_number,
-                } => match X11Wm::start_wm(
-                    xwm_handle.clone(),
-                    x11_socket,
-                    xwayland_client.clone(),
-                ) {
+                } => match X11Wm::start_wm(xwm_handle.clone(), x11_socket, xwayland_client.clone())
+                {
                     Ok(wm) => {
                         compositor.xwm = Some(wm);
                         compositor.xdisplay = Some(display_number);
