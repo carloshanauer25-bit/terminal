@@ -705,6 +705,32 @@ mod tests {
     }
 
     #[test]
+    fn dbus_activatable_entry_does_not_require_exec() {
+        let path = std::env::temp_dir().join(format!(
+            "terminal-desktop-dbus-{}-{}.desktop",
+            std::process::id(),
+            "fixture"
+        ));
+        fs::write(
+            &path,
+            "[Desktop Entry]\nType=Application\nName=DBus Fixture\nDBusActivatable=true\n",
+        )
+        .unwrap();
+
+        let app = parse_entry(
+            &path,
+            "org.example.DBusFixture.desktop".into(),
+            &[],
+        )
+        .unwrap();
+        let _ = fs::remove_file(&path);
+
+        assert!(app.dbus_activatable);
+        assert!(app.executable.is_empty());
+        assert!(app.args.is_empty());
+    }
+
+    #[test]
     fn dbus_application_id_maps_to_spec_object_path() {
         assert!(valid_dbus_name("org.example.My-App"));
         assert_eq!(dbus_object_path("org.example.My-App"), "/org/example/My_App");
