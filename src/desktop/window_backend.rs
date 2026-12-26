@@ -159,6 +159,11 @@ fn process_group_for_pid(pid: i32) -> Option<i32> {
     (group >= 0).then_some(group)
 }
 
+#[cfg(not(unix))]
+fn process_group_for_pid(_pid: i32) -> Option<i32> {
+    None
+}
+
 fn run_niri_action(arguments: &[&str]) -> Result<(), String> {
     if !WindowBackend::is_available() {
         return Err("Niri IPC is not available in this session".to_owned());
