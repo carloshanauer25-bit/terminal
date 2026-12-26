@@ -68,7 +68,6 @@ use smithay::{
     utils::{Logical, Point, Rectangle, SERIAL_COUNTER, Serial, Transform},
     wayland::{
         buffer::BufferHandler,
-        xwayland_shell::{XWaylandShellHandler, XWaylandShellState},
         compositor::with_states,
         compositor::{
             CompositorClientState, CompositorHandler, CompositorState, SurfaceAttributes,
@@ -87,6 +86,7 @@ use smithay::{
             XdgToplevelSurfaceData,
         },
         shm::{ShmHandler, ShmState},
+        xwayland_shell::{XWaylandShellHandler, XWaylandShellState},
     },
     xwayland::{
         X11Surface, X11Wm, XWayland, XWaylandEvent, XwmHandler,
