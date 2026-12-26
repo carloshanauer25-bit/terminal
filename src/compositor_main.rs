@@ -277,7 +277,6 @@ fn main() -> Result<(), Box<dyn Error>> {
     }
 
     loop {
-        let mut close_requested = false;
         let output_size = backend.window_size();
         let status = winit.dispatch_new_events(|event| match event {
             WinitEvent::Resized { size, .. } => {
@@ -347,7 +346,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             }
             _ => {}
         });
-        if close_requested || matches!(status, PumpStatus::Exit(_)) {
+        if matches!(status, PumpStatus::Exit(_)) {
             break;
         }
 
