@@ -3,6 +3,7 @@ use std::collections::HashMap;
 use eframe::egui::{self, Align, Align2, Color32, Id, Layout, RichText, Vec2};
 
 mod app_registry;
+mod compositor_client;
 mod terminal_view;
 mod window_backend;
 use app_registry::{AppCategory, AppRegistry, AppStatus};
