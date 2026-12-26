@@ -243,42 +243,18 @@ impl AppRegistry {
             return Err(format!("Application '{id}' is no longer installed"));
         };
         if app.dbus_activatable {
-            return self.launch_dbus(id);
+            return Err(format!(
+                "'{id}' requires D-Bus activation. Terminal's compositor launcher currently requires a direct Exec command."
+            ));
         }
         let executable = app.executable.clone();
         let args = app.args.clone();
         self.launch_command(id, &executable, &args)
     }
 
-    /// Activate an application using the freedesktop.org D-Bus desktop-entry
-    /// contract. This intentionally does not pretend the short-lived gdbus
-    /// client is the application's lifetime; until a window is observed, the
-    /// status remains LAUNCHED rather than RUNNING.
-    fn launch_dbus(&mut self, id: &str) -> Result<(), String> {
-        let bus_name = id.strip_suffix(".desktop").unwrap_or(id);
-        if !valid_dbus_name(bus_name) {
-            return Err(format!("'{id}' is not a valid D-Bus application ID"));
-        }
-        let object_path = dbus_object_path(bus_name);
-        let output = Command::new("gdbus")
-            .args(["call", "--session", "--dest", bus_name, "--object-path"])
-            .arg(&object_path)
-            .args(["--method", "org.freedesktop.Application.Activate", "{}"])
-            .output()
-            .map_err(|error| format!("Could not run gdbus for '{id}': {error}"))?;
-        if !output.status.success() {
-            return Err(format!(
-                "D-Bus activation for '{id}' failed: {}",
-                String::from_utf8_lossy(&output.stderr).trim()
-            ));
-        }
-        self.statuses.insert(id.to_owned(), AppStatus::Launched);
-        Ok(())
-    }
-
     /// Launch a first-party or built-in external command through the same
     /// supervisor used for discovered desktop applications.
-    pub fn launch_command(
+    pub(super) fn spawn_managed_process(
         &mut self,
         id: &str,
         executable: &str,
@@ -314,6 +290,30 @@ impl AppRegistry {
                 Err(message)
             }
         }
+    }
+
+    /// Launch a GUI application as a native Wayland client inside Terminal's compositor.
+    pub fn launch_command(
+        &mut self,
+        id: &str,
+        executable: &str,
+        args: &[String],
+    ) -> Result<(), String> {
+        #[cfg(unix)]
+        let process_group = super::compositor_client::launch(self, id, executable, args)?;
+        #[cfg(not(unix))]
+        super::compositor_client::launch(self, id, executable, args)?;
+
+        self.processes.push(ManagedProcess {
+            app_id: id.to_owned(),
+            child: None,
+            #[cfg(unix)]
+            process_group,
+            exit_code: None,
+            failure: None,
+        });
+        self.statuses.insert(id.to_owned(), AppStatus::Running);
+        Ok(())
     }
 
     pub fn poll_processes(&mut self) {
