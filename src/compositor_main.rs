@@ -783,13 +783,20 @@ fn handle_window_command(
         }
         "maximize" => {
             let id = id.ok_or_else(|| "maximize requires a window id".to_owned())?;
-            let window = state
-                .windows
-                .get(&id)
-                .ok_or_else(|| format!("unknown window {id}"))?
-                .window
-                .clone();
-            let maximized = state.windows.get(&id).expect("validated window").maximized;
+            let (window, maximized, workspace, minimized, current_location) = {
+                let managed = state
+                    .windows
+                    .get(&id)
+                    .ok_or_else(|| format!("unknown window {id}"))?;
+                (
+                    managed.window.clone(),
+                    managed.maximized,
+                    managed.workspace,
+                    managed.minimized,
+                    managed.location,
+                )
+            };
+            let visible = workspace == state.active_workspace && !minimized;
             let toplevel = window
                 .toplevel()
                 .cloned()
@@ -803,53 +810,37 @@ fn handle_window_command(
                     .take()
                     .ok_or_else(|| "window has no saved geometry to restore".to_owned())?;
                 let (location, size) = restore;
-                state
-                    .windows
-                    .get_mut(&id)
-                    .expect("validated window")
-                    .maximized = false;
-                state
-                    .windows
-                    .get_mut(&id)
-                    .expect("validated window")
-                    .location = location;
+                let managed = state.windows.get_mut(&id).expect("validated window");
+                managed.maximized = false;
+                managed.location = location;
                 toplevel.with_pending_state(|pending| {
                     pending.states.unset(xdg_toplevel::State::Maximized);
                     pending.size = Some(size);
                 });
-                state.space.map_element(window, location, true);
+                if visible {
+                    state.space.map_element(window, location, true);
+                    state.focused_window = Some(id);
+                }
             } else {
                 let output_mode = state
                     .output
                     .as_ref()
                     .and_then(Output::current_mode)
                     .ok_or_else(|| "compositor output has no current mode".to_owned())?;
-                let location = state
-                    .space
-                    .element_location(&window)
-                    .unwrap_or((0, 0).into());
                 let size = window.geometry().size;
                 let logical_size = (output_mode.size.w, output_mode.size.h).into();
-                state
-                    .windows
-                    .get_mut(&id)
-                    .expect("validated window")
-                    .restore_geometry = Some((location, size));
-                state
-                    .windows
-                    .get_mut(&id)
-                    .expect("validated window")
-                    .maximized = true;
-                state
-                    .windows
-                    .get_mut(&id)
-                    .expect("validated window")
-                    .location = (0, 0).into();
+                let managed = state.windows.get_mut(&id).expect("validated window");
+                managed.restore_geometry = Some((current_location, size));
+                managed.maximized = true;
+                managed.location = (0, 0).into();
                 toplevel.with_pending_state(|pending| {
                     pending.states.set(xdg_toplevel::State::Maximized);
                     pending.size = Some(logical_size);
                 });
-                state.space.map_element(window, (0, 0), true);
+                if visible {
+                    state.space.map_element(window, (0, 0), true);
+                    state.focused_window = Some(id);
+                }
             }
             toplevel.send_configure();
             Ok(serde_json::json!({ "id": id, "maximized": !maximized }))
