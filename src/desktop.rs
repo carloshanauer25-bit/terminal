@@ -917,8 +917,10 @@ impl TerminalDesktop {
             ui.colored_label(Color32::LIGHT_RED, error);
         } else if self.window_backend.windows().is_empty() {
             ui.label(
-                RichText::new("No Terminal-managed windows are currently reported to the desktop shell.")
-                    .color(MUTED),
+                RichText::new(
+                    "No Terminal-managed windows are currently reported to the desktop shell.",
+                )
+                .color(MUTED),
             );
         } else {
             let external_windows = self.window_backend.windows().to_vec();
