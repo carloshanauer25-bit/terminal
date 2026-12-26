@@ -184,6 +184,16 @@ impl AppRegistry {
         }
     }
 
+    /// Resolve a compositor window PID back to an application launched by this registry.
+    /// This works when the app's GUI process remains in the process group created at launch.
+    #[cfg(unix)]
+    pub fn app_for_process_group(&self, process_group: i32) -> Option<String> {
+        self.processes
+            .iter()
+            .find(|process| process.process_group == Some(process_group))
+            .map(|process| process.app_id.clone())
+    }
+
     pub fn refresh(&mut self) {
         self.apps = discover();
         self.poll_processes();
