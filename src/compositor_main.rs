@@ -504,6 +504,10 @@ fn handle_control_request(
         let mut request = String::new();
         stream.read_to_string(&mut request).map_err(|error| error.to_string())?;
         let value: serde_json::Value = serde_json::from_str(&request).map_err(|error| error.to_string())?;
+        let protocol = value.get("protocol").and_then(serde_json::Value::as_u64).unwrap_or(1);
+        if protocol != 1 {
+            return Err(format!("unsupported compositor protocol version {protocol}"));
+        }
         let command = value.get("command").and_then(serde_json::Value::as_str).unwrap_or("launch");
         if command == "launch" {
             let executable = value.get("executable").and_then(serde_json::Value::as_str)
@@ -520,10 +524,11 @@ fn handle_control_request(
         }
         handle_window_command(command, &value, state, keyboard)
     })();
-    let response = match result {
+    let mut response = match result {
         Ok(mut value) => { value["ok"] = serde_json::Value::Bool(true); value }
         Err(error) => serde_json::json!({ "ok": false, "error": error }),
     };
+    response["protocol"] = serde_json::json!(1);
     let _ = stream.write_all(response.to_string().as_bytes());
 }
 
