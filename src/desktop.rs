@@ -527,11 +527,7 @@ impl TerminalDesktop {
                             );
                             ui.label(RichText::new(&app.name).strong().color(TEXT));
                             if !app.comment.is_empty() {
-                                ui.label(
-                                    RichText::new(&app.comment)
-                                        .size(10.0)
-                                        .color(MUTED),
-                                );
+                                ui.label(RichText::new(&app.comment).size(10.0).color(MUTED));
                             }
                             if ui.button("Launch ↗").clicked() {
                                 self.launch_discovered_app(&app.id);
