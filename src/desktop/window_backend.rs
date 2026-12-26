@@ -77,17 +77,11 @@ impl WindowBackend {
     }
 
     pub fn focus(&self, id: u64) -> Result<(), String> {
-        self.driver
-            .as_ref()
-            .ok_or_else(no_backend_error)?
-            .focus(id)
+        self.driver.as_ref().ok_or_else(no_backend_error)?.focus(id)
     }
 
     pub fn close(&self, id: u64) -> Result<(), String> {
-        self.driver
-            .as_ref()
-            .ok_or_else(no_backend_error)?
-            .close(id)
+        self.driver.as_ref().ok_or_else(no_backend_error)?.close(id)
     }
 
     pub fn toggle_fullscreen(&self, id: u64) -> Result<(), String> {
