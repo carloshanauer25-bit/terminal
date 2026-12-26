@@ -43,8 +43,8 @@ use smithay::{
         winit::{self, WinitEvent},
     },
     desktop::{
-        find_popup_root_surface, get_popup_toplevel_coords, PopupKeyboardGrab, PopupKind,
-        PopupManager, PopupPointerGrab, Space, Window, WindowSurfaceType,
+        PopupKeyboardGrab, PopupKind, PopupManager, PopupPointerGrab, Space, Window,
+        WindowSurfaceType, find_popup_root_surface, get_popup_toplevel_coords,
     },
     input::{
         Seat, SeatHandler, SeatState,
@@ -134,7 +134,10 @@ impl Compositor {
             window
                 .surface_under(local_location, WindowSurfaceType::ALL)
                 .map(|(surface, surface_location)| {
-                    (surface, surface_location.to_f64() + window_location.to_f64())
+                    (
+                        surface,
+                        surface_location.to_f64() + window_location.to_f64(),
+                    )
                 })
         })
     }
@@ -143,10 +146,7 @@ impl Compositor {
         self.space.elements().rev().find_map(|window| {
             let window_location = self.space.element_location(window)?;
             window
-                .surface_under(
-                    location - window_location.to_f64(),
-                    WindowSurfaceType::ALL,
-                )
+                .surface_under(location - window_location.to_f64(), WindowSurfaceType::ALL)
                 .map(|_| window.clone())
         })
     }
@@ -757,10 +757,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                         let mut popup_elements = render_elements_from_surface_tree(
                             renderer,
                             popup.wl_surface(),
-                            (
-                                location.x + popup_offset.x,
-                                location.y + popup_offset.y,
-                            ),
+                            (location.x + popup_offset.x, location.y + popup_offset.y),
                             1.0,
                             1.0,
                             Kind::Unspecified,
