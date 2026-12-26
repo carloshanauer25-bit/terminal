@@ -5,9 +5,9 @@ use smithay::{
     desktop::Window,
     input::pointer::{
         AxisFrame, ButtonEvent, GestureHoldBeginEvent, GestureHoldEndEvent, GesturePinchBeginEvent,
-        GesturePinchEndEvent, GesturePinchUpdateEvent, GestureSwipeBeginEvent, GestureSwipeEndEvent,
-        GestureSwipeUpdateEvent, GrabStartData as PointerGrabStartData, MotionEvent, PointerGrab,
-        PointerInnerHandle, RelativeMotionEvent,
+        GesturePinchEndEvent, GesturePinchUpdateEvent, GestureSwipeBeginEvent,
+        GestureSwipeEndEvent, GestureSwipeUpdateEvent, GrabStartData as PointerGrabStartData,
+        MotionEvent, PointerGrab, PointerInnerHandle, RelativeMotionEvent,
     },
     reexports::wayland_server::protocol::wl_surface::WlSurface,
     utils::{Logical, Point},
@@ -30,7 +30,8 @@ impl PointerGrab<Compositor> for MoveSurfaceGrab {
         handle.motion(data, None, event);
         let delta = event.location - self.start_data.location;
         let new_location = (self.initial_window_location.to_f64() + delta).to_i32_round();
-        data.space.map_element(self.window.clone(), new_location, true);
+        data.space
+            .map_element(self.window.clone(), new_location, true);
         if let Some(id) = data.window_id(&self.window) {
             if let Some(managed) = data.windows.get_mut(&id) {
                 managed.location = new_location;
