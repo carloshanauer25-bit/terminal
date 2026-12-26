@@ -6,12 +6,8 @@
 use std::{
     error::Error,
     ffi::OsString,
-    fs,
     io::{Read, Write},
-    os::unix::{
-        fs::FileTypeExt,
-        net::{Shutdown, UnixStream},
-    },
+    os::unix::net::{Shutdown, UnixStream},
     path::{Path, PathBuf},
     process::{Child, Command, ExitCode},
     thread,
@@ -19,7 +15,6 @@ use std::{
 };
 
 const CONTROL_SOCKET: &str = "terminal-compositor-control";
-const WAYLAND_SOCKET_PREFIX: &str = "terminal-wayland-";
 const STARTUP_TIMEOUT: Duration = Duration::from_secs(12);
 
 fn main() -> ExitCode {
@@ -101,29 +96,30 @@ fn wait_for_compositor(
             return Err(format!("compositor exited during startup with status {status}").into());
         }
 
-        if UnixStream::connect(&control_path).is_ok() {
-            if let Some(display) = find_wayland_socket(runtime_dir)? {
-                return Ok(display);
+        if let Ok(mut stream) = UnixStream::connect(&control_path) {
+            let request = br#"{"protocol":1,"command":"ping"}"#;
+            if stream.write_all(request).is_ok()
+                && stream.shutdown(Shutdown::Write).is_ok()
+            {
+                let mut response = String::new();
+                if stream.read_to_string(&mut response).is_ok() {
+                    if let Ok(value) = serde_json::from_str::<serde_json::Value>(&response) {
+                        if value.get("ok").and_then(serde_json::Value::as_bool) == Some(true) {
+                            if let Some(display) = value
+                                .get("wayland_display")
+                                .and_then(serde_json::Value::as_str)
+                            {
+                                return Ok(OsString::from(display));
+                            }
+                        }
+                    }
+                }
             }
         }
         thread::sleep(Duration::from_millis(50));
     }
 
     Err("compositor did not become ready within 12 seconds".into())
-}
-
-fn find_wayland_socket(runtime_dir: &Path) -> Result<Option<OsString>, Box<dyn Error>> {
-    for entry in fs::read_dir(runtime_dir)? {
-        let entry = entry?;
-        let name = entry.file_name();
-        if !name.to_string_lossy().starts_with(WAYLAND_SOCKET_PREFIX) {
-            continue;
-        }
-        if entry.file_type()?.is_socket() {
-            return Ok(Some(name));
-        }
-    }
-    Ok(None)
 }
 
 fn stop_child(child: &mut Child, runtime_dir: &Path) {
