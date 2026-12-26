@@ -1039,7 +1039,8 @@ fn spawn_application(
         .env("QT_QPA_PLATFORM", "wayland;xcb")
         .env("SDL_VIDEODRIVER", "wayland,x11")
         .env("MOZ_ENABLE_WAYLAND", "1")
-        .env("ELECTRON_OZONE_PLATFORM_HINT", "auto");
+        .env("ELECTRON_OZONE_PLATFORM_HINT", "auto")
+        .env_remove("DISPLAY");
     if let Some(display) = x11_display {
         command.env("DISPLAY", format!(":{display}"));
     }
