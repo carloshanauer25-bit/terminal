@@ -115,6 +115,27 @@ impl Compositor {
             .next_back()
             .and_then(|window| self.window_id(window))
     }
+
+    fn window_id_for_surface(&self, surface: &WlSurface) -> Option<u64> {
+        self.windows.iter().find_map(|(id, managed)| {
+            managed
+                .window
+                .toplevel()
+                .filter(|toplevel| toplevel.wl_surface() == surface)
+                .map(|_| *id)
+        })
+    }
+
+    fn handle_surface_window_command(&mut self, command: &str, surface: &ToplevelSurface) {
+        let Some(id) = self.window_id_for_surface(surface.wl_surface()) else {
+            return;
+        };
+        let Some(keyboard) = self.seat.get_keyboard() else {
+            return;
+        };
+        let request = serde_json::json!({ "id": id });
+        let _ = handle_window_command(command, &request, self, &keyboard);
+    }
 }
 
 struct ManagedWindow {
@@ -292,6 +313,42 @@ impl XdgShellHandler for Compositor {
             Rectangle::new(initial_window_location, initial_window_size),
         );
         pointer.set_grab(self, grab, serial, Focus::Clear);
+    }
+
+    fn maximize_request(&mut self, surface: ToplevelSurface) {
+        self.handle_surface_window_command("maximize", &surface);
+    }
+
+    fn unmaximize_request(&mut self, surface: ToplevelSurface) {
+        if self
+            .window_id_for_surface(surface.wl_surface())
+            .and_then(|id| self.windows.get(&id))
+            .is_some_and(|managed| managed.maximized)
+        {
+            self.handle_surface_window_command("maximize", &surface);
+        }
+    }
+
+    fn fullscreen_request(
+        &mut self,
+        surface: ToplevelSurface,
+        _output: Option<smithay::reexports::wayland_server::protocol::wl_output::WlOutput>,
+    ) {
+        self.handle_surface_window_command("fullscreen", &surface);
+    }
+
+    fn unfullscreen_request(&mut self, surface: ToplevelSurface) {
+        if self
+            .window_id_for_surface(surface.wl_surface())
+            .and_then(|id| self.windows.get(&id))
+            .is_some_and(|managed| managed.fullscreen)
+        {
+            self.handle_surface_window_command("fullscreen", &surface);
+        }
+    }
+
+    fn minimize_request(&mut self, surface: ToplevelSurface) {
+        self.handle_surface_window_command("minimize", &surface);
     }
 
     fn new_popup(&mut self, _surface: PopupSurface, _positioner: PositionerState) {}
