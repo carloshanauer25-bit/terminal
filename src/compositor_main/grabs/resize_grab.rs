@@ -17,6 +17,7 @@ use smithay::{
     },
     utils::{Logical, Point, Rectangle, Size},
     wayland::{compositor, shell::xdg::SurfaceCachedState},
+    xwayland::X11Surface,
 };
 
 bitflags::bitflags! {
@@ -45,6 +46,7 @@ pub struct ResizeSurfaceGrab {
     edges: ResizeEdge,
     initial_rect: Rectangle<i32, Logical>,
     last_window_size: Size<i32, Logical>,
+    x11_surface: Option<X11Surface>,
 }
 
 impl ResizeSurfaceGrab {
@@ -66,6 +68,24 @@ impl ResizeSurfaceGrab {
             edges,
             initial_rect,
             last_window_size: initial_rect.size,
+            x11_surface: None,
+        }
+    }
+
+    pub fn start_x11(
+        start_data: PointerGrabStartData<Compositor>,
+        window: Window,
+        surface: X11Surface,
+        edges: ResizeEdge,
+        initial_rect: Rectangle<i32, Logical>,
+    ) -> Self {
+        Self {
+            start_data,
+            window,
+            edges,
+            initial_rect,
+            last_window_size: initial_rect.size,
+            x11_surface: Some(surface),
         }
     }
 }
@@ -81,6 +101,32 @@ impl PointerGrab<Compositor> for ResizeSurfaceGrab {
         handle.motion(data, None, event);
 
         let mut delta = event.location - self.start_data.location;
+        if let Some(surface) = &self.x11_surface {
+            let mut rect = self.initial_rect;
+            if self.edges.contains(ResizeEdge::LEFT) {
+                rect.loc.x += delta.x.round() as i32;
+                rect.size.w -= delta.x.round() as i32;
+            } else if self.edges.contains(ResizeEdge::RIGHT) {
+                rect.size.w += delta.x.round() as i32;
+            }
+            if self.edges.contains(ResizeEdge::TOP) {
+                rect.loc.y += delta.y.round() as i32;
+                rect.size.h -= delta.y.round() as i32;
+            } else if self.edges.contains(ResizeEdge::BOTTOM) {
+                rect.size.h += delta.y.round() as i32;
+            }
+            rect.size.w = rect.size.w.max(1);
+            rect.size.h = rect.size.h.max(1);
+            self.last_window_size = rect.size;
+            let _ = surface.configure(rect);
+            data.space.map_element(self.window.clone(), rect.loc, true);
+            if let Some(id) = data.window_id(&self.window) {
+                if let Some(managed) = data.windows.get_mut(&id) {
+                    managed.location = rect.loc;
+                }
+            }
+            return;
+        }
         let mut width = self.initial_rect.size.w;
         let mut height = self.initial_rect.size.h;
 
@@ -151,18 +197,20 @@ impl PointerGrab<Compositor> for ResizeSurfaceGrab {
         const BTN_LEFT: u32 = 0x110;
         if !handle.current_pressed().contains(&BTN_LEFT) {
             handle.unset_grab(self, data, event.serial, event.time, true);
-            let toplevel = self.window.toplevel().unwrap();
-            toplevel.with_pending_state(|state| {
-                state.states.unset(xdg_toplevel::State::Resizing);
-                state.size = Some(self.last_window_size);
-            });
-            toplevel.send_pending_configure();
-            ResizeSurfaceState::with(toplevel.wl_surface(), |state| {
-                *state = ResizeSurfaceState::WaitingForLastCommit {
-                    edges: self.edges,
-                    initial_rect: self.initial_rect,
-                };
-            });
+            if self.x11_surface.is_none() {
+                let toplevel = self.window.toplevel().unwrap();
+                toplevel.with_pending_state(|state| {
+                    state.states.unset(xdg_toplevel::State::Resizing);
+                    state.size = Some(self.last_window_size);
+                });
+                toplevel.send_pending_configure();
+                ResizeSurfaceState::with(toplevel.wl_surface(), |state| {
+                    *state = ResizeSurfaceState::WaitingForLastCommit {
+                        edges: self.edges,
+                        initial_rect: self.initial_rect,
+                    };
+                });
+            }
         }
     }
 
