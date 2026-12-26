@@ -111,6 +111,7 @@ pub enum AppStatus {
     Running,
     Exited { code: Option<i32> },
     Launched,
+    InTerminal,
     Failed(String),
 }
 
@@ -123,6 +124,7 @@ impl AppStatus {
             Self::Exited { code: Some(code) } => format!("EXITED ({code})"),
             Self::Exited { code: None } => "EXITED".into(),
             Self::Launched => "LAUNCHED".into(),
+            Self::InTerminal => "OPEN IN TERMINAL".into(),
             Self::Failed(message) => format!("FAILED: {message}"),
         }
     }
