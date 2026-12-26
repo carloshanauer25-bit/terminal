@@ -57,6 +57,7 @@ use smithay::{
     utils::{Logical, Point, Rectangle, SERIAL_COUNTER, Serial, Transform},
     wayland::{
         buffer::BufferHandler,
+        compositor::with_states,
         compositor::{
             CompositorClientState, CompositorHandler, CompositorState, SurfaceAttributes,
             TraversalAction, with_surface_tree_downward,
@@ -72,7 +73,6 @@ use smithay::{
             PopupSurface, PositionerState, ToplevelSurface, XdgShellHandler, XdgShellState,
             XdgToplevelSurfaceData,
         },
-        compositor::with_states,
         shm::{ShmHandler, ShmState},
     },
 };
@@ -157,7 +157,11 @@ impl XdgShellHandler for Compositor {
 
     fn toplevel_destroyed(&mut self, surface: ToplevelSurface) {
         if let Some(id) = self.windows.iter().find_map(|(id, managed)| {
-            managed.window.toplevel().is_some_and(|toplevel| toplevel.wl_surface() == surface.wl_surface()).then_some(*id)
+            managed
+                .window
+                .toplevel()
+                .is_some_and(|toplevel| toplevel.wl_surface() == surface.wl_surface())
+                .then_some(*id)
         }) {
             if let Some(managed) = self.windows.remove(&id) {
                 self.space.unmap_elem(&managed.window);
@@ -219,9 +223,17 @@ impl CompositorHandler for Compositor {
 
     fn commit(&mut self, surface: &WlSurface) {
         on_commit_buffer_handler::<Self>(surface);
-        if let Some(window) = self.windows.values()
-            .find(|managed| managed.window.toplevel().is_some_and(|toplevel| toplevel.wl_surface() == surface))
-            .map(|managed| managed.window.clone()) {
+        if let Some(window) = self
+            .windows
+            .values()
+            .find(|managed| {
+                managed
+                    .window
+                    .toplevel()
+                    .is_some_and(|toplevel| toplevel.wl_surface() == surface)
+            })
+            .map(|managed| managed.window.clone())
+        {
             window.on_commit();
         }
     }
@@ -382,7 +394,9 @@ fn main() -> Result<(), Box<dyn Error>> {
                 let serial = SERIAL_COUNTER.next_serial();
                 let pointer = state.seat.get_pointer().expect("pointer capability");
                 state.pointer_location = location;
-                let focus = state.space.element_under(location)
+                let focus = state
+                    .space
+                    .element_under(location)
                     .and_then(|(window, _)| window.toplevel())
                     .map(|toplevel| (toplevel.wl_surface().clone(), location));
                 pointer.motion(
@@ -405,7 +419,10 @@ fn main() -> Result<(), Box<dyn Error>> {
                         let id = window.id() as u64;
                         state.space.raise_element(&window, true);
                         state.focused_window = Some(id);
-                        if let Some(surface) = window.toplevel().map(|toplevel| toplevel.wl_surface().clone()) {
+                        if let Some(surface) = window
+                            .toplevel()
+                            .map(|toplevel| toplevel.wl_surface().clone())
+                        {
                             keyboard.set_focus(&mut state, Some(surface), serial);
                         }
                     }
@@ -430,7 +447,13 @@ fn main() -> Result<(), Box<dyn Error>> {
         loop {
             match control_listener.accept() {
                 Ok((mut stream, _)) => {
-                    handle_control_request(&mut stream, &mut state, &keyboard, &mut children, &socket_name);
+                    handle_control_request(
+                        &mut stream,
+                        &mut state,
+                        &keyboard,
+                        &mut children,
+                        &socket_name,
+                    );
                 }
                 Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => break,
                 Err(error) => return Err(error.into()),
@@ -443,17 +466,27 @@ fn main() -> Result<(), Box<dyn Error>> {
         let damage = Rectangle::from_size(size);
         {
             let (renderer, mut framebuffer) = backend.bind()?;
-            let elements = state.space.elements().flat_map(|window| {
-                let location = state.space.element_location(window).unwrap_or((0, 0).into());
-                render_elements_from_surface_tree(
-                    renderer,
-                    window.toplevel().expect("mapped Wayland window").wl_surface(),
-                    (location.x, location.y),
-                    1.0,
-                    1.0,
-                    Kind::Unspecified,
-                )
-            }).collect::<Vec<WaylandSurfaceRenderElement<GlesRenderer>>>();
+            let elements = state
+                .space
+                .elements()
+                .flat_map(|window| {
+                    let location = state
+                        .space
+                        .element_location(window)
+                        .unwrap_or((0, 0).into());
+                    render_elements_from_surface_tree(
+                        renderer,
+                        window
+                            .toplevel()
+                            .expect("mapped Wayland window")
+                            .wl_surface(),
+                        (location.x, location.y),
+                        1.0,
+                        1.0,
+                        Kind::Unspecified,
+                    )
+                })
+                .collect::<Vec<WaylandSurfaceRenderElement<GlesRenderer>>>();
 
             let mut frame = renderer.render(&mut framebuffer, size, Transform::Flipped180)?;
             frame.clear(Color32F::new(0.055, 0.065, 0.085, 1.0), &[damage])?;
@@ -462,7 +495,10 @@ fn main() -> Result<(), Box<dyn Error>> {
 
             for window in state.space.elements() {
                 if let Some(toplevel) = window.toplevel() {
-                    send_frame_callbacks(toplevel.wl_surface(), start_time.elapsed().as_millis() as u32);
+                    send_frame_callbacks(
+                        toplevel.wl_surface(),
+                        start_time.elapsed().as_millis() as u32,
+                    );
                 }
             }
 
@@ -515,22 +551,52 @@ fn handle_control_request(
 ) {
     let result = (|| -> Result<serde_json::Value, String> {
         let mut request = String::new();
-        stream.read_to_string(&mut request).map_err(|error| error.to_string())?;
-        let value: serde_json::Value = serde_json::from_str(&request).map_err(|error| error.to_string())?;
-        let protocol = value.get("protocol").and_then(serde_json::Value::as_u64).unwrap_or(1);
+        stream
+            .read_to_string(&mut request)
+            .map_err(|error| error.to_string())?;
+        let value: serde_json::Value =
+            serde_json::from_str(&request).map_err(|error| error.to_string())?;
+        let protocol = value
+            .get("protocol")
+            .and_then(serde_json::Value::as_u64)
+            .unwrap_or(1);
         if protocol != 1 {
-            return Err(format!("unsupported compositor protocol version {protocol}"));
+            return Err(format!(
+                "unsupported compositor protocol version {protocol}"
+            ));
         }
-        let command = value.get("command").and_then(serde_json::Value::as_str).unwrap_or("launch");
+        let command = value
+            .get("command")
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or("launch");
         if command == "launch" {
-            let executable = value.get("executable").and_then(serde_json::Value::as_str)
-                .filter(|value| !value.is_empty()).ok_or_else(|| "launch request is missing executable".to_owned())?;
-            let arguments = value.get("args").and_then(serde_json::Value::as_array).map(|values| {
-                values.iter().map(|value| value.as_str().map(std::ffi::OsString::from)
-                    .ok_or_else(|| "launch arguments must be strings".to_owned())).collect::<Result<Vec<_>, _>>()
-            }).transpose()?.unwrap_or_default();
-            let child = spawn_application(std::ffi::OsStr::new(executable), &arguments, wayland_display)
-                .map_err(|error| error.to_string())?;
+            let executable = value
+                .get("executable")
+                .and_then(serde_json::Value::as_str)
+                .filter(|value| !value.is_empty())
+                .ok_or_else(|| "launch request is missing executable".to_owned())?;
+            let arguments = value
+                .get("args")
+                .and_then(serde_json::Value::as_array)
+                .map(|values| {
+                    values
+                        .iter()
+                        .map(|value| {
+                            value
+                                .as_str()
+                                .map(std::ffi::OsString::from)
+                                .ok_or_else(|| "launch arguments must be strings".to_owned())
+                        })
+                        .collect::<Result<Vec<_>, _>>()
+                })
+                .transpose()?
+                .unwrap_or_default();
+            let child = spawn_application(
+                std::ffi::OsStr::new(executable),
+                &arguments,
+                wayland_display,
+            )
+            .map_err(|error| error.to_string())?;
             let process_group = child.id() as i32;
             children.push(child);
             return Ok(serde_json::json!({ "process_group": process_group }));
@@ -538,7 +604,10 @@ fn handle_control_request(
         handle_window_command(command, &value, state, keyboard)
     })();
     let mut response = match result {
-        Ok(mut value) => { value["ok"] = serde_json::Value::Bool(true); value }
+        Ok(mut value) => {
+            value["ok"] = serde_json::Value::Bool(true);
+            value
+        }
         Err(error) => serde_json::json!({ "ok": false, "error": error }),
     };
     response["protocol"] = serde_json::json!(1);
@@ -572,36 +641,69 @@ fn handle_window_command(
                 })
             }).collect::<Vec<_>>();
             windows.sort_by_key(|window| window["id"].as_u64().unwrap_or_default());
-            Ok(serde_json::json!({ "windows": windows, "active_workspace": state.active_workspace }))
+            Ok(
+                serde_json::json!({ "windows": windows, "active_workspace": state.active_workspace }),
+            )
         }
         "focus" => {
             let id = id.ok_or_else(|| "focus requires a window id".to_owned())?;
-            let managed = state.windows.get(&id).ok_or_else(|| format!("unknown window {id}"))?;
+            let managed = state
+                .windows
+                .get(&id)
+                .ok_or_else(|| format!("unknown window {id}"))?;
             if managed.minimized || managed.workspace != state.active_workspace {
-                return Err(format!("window {id} is not visible on the active workspace"));
+                return Err(format!(
+                    "window {id} is not visible on the active workspace"
+                ));
             }
             let window = managed.window.clone();
             state.space.raise_element(&window, true);
             state.focused_window = Some(id);
-            if let Some(surface) = window.toplevel().map(|toplevel| toplevel.wl_surface().clone()) {
+            if let Some(surface) = window
+                .toplevel()
+                .map(|toplevel| toplevel.wl_surface().clone())
+            {
                 keyboard.set_focus(state, Some(surface), SERIAL_COUNTER.next_serial());
             }
             Ok(serde_json::json!({ "id": id }))
         }
         "close" => {
             let id = id.ok_or_else(|| "close requires a window id".to_owned())?;
-            let managed = state.windows.get(&id).ok_or_else(|| format!("unknown window {id}"))?;
-            managed.window.toplevel().ok_or_else(|| "window has no Wayland toplevel".to_owned())?.send_close();
+            let managed = state
+                .windows
+                .get(&id)
+                .ok_or_else(|| format!("unknown window {id}"))?;
+            managed
+                .window
+                .toplevel()
+                .ok_or_else(|| "window has no Wayland toplevel".to_owned())?
+                .send_close();
             Ok(serde_json::json!({ "id": id, "close_requested": true }))
         }
         "minimize" => {
             let id = id.ok_or_else(|| "minimize requires a window id".to_owned())?;
-            let window = state.windows.get(&id).ok_or_else(|| format!("unknown window {id}"))?.window.clone();
+            let window = state
+                .windows
+                .get(&id)
+                .ok_or_else(|| format!("unknown window {id}"))?
+                .window
+                .clone();
             state.space.unmap_elem(&window);
-            state.windows.get_mut(&id).expect("validated window").minimized = true;
+            state
+                .windows
+                .get_mut(&id)
+                .expect("validated window")
+                .minimized = true;
             if state.focused_window == Some(id) {
-                state.focused_window = state.space.elements().next_back().map(|window| window.id() as u64);
-                let surface = state.space.elements().next_back()
+                state.focused_window = state
+                    .space
+                    .elements()
+                    .next_back()
+                    .map(|window| window.id() as u64);
+                let surface = state
+                    .space
+                    .elements()
+                    .next_back()
                     .and_then(|window| window.toplevel())
                     .map(|toplevel| toplevel.wl_surface().clone());
                 keyboard.set_focus(state, surface, SERIAL_COUNTER.next_serial());
@@ -611,16 +713,32 @@ fn handle_window_command(
         "restore" => {
             let id = id.ok_or_else(|| "restore requires a window id".to_owned())?;
             let (window, location, workspace, minimized) = {
-                let managed = state.windows.get(&id).ok_or_else(|| format!("unknown window {id}"))?;
-                (managed.window.clone(), managed.location, managed.workspace, managed.minimized)
+                let managed = state
+                    .windows
+                    .get(&id)
+                    .ok_or_else(|| format!("unknown window {id}"))?;
+                (
+                    managed.window.clone(),
+                    managed.location,
+                    managed.workspace,
+                    managed.minimized,
+                )
             };
             if minimized {
-                state.windows.get_mut(&id).expect("validated window").minimized = false;
+                state
+                    .windows
+                    .get_mut(&id)
+                    .expect("validated window")
+                    .minimized = false;
                 if workspace == state.active_workspace {
                     state.space.map_element(window, location, true);
                     state.focused_window = Some(id);
-                    if let Some(surface) = state.windows.get(&id).and_then(|managed| managed.window.toplevel())
-                        .map(|toplevel| toplevel.wl_surface().clone()) {
+                    if let Some(surface) = state
+                        .windows
+                        .get(&id)
+                        .and_then(|managed| managed.window.toplevel())
+                        .map(|toplevel| toplevel.wl_surface().clone())
+                    {
                         keyboard.set_focus(state, Some(surface), SERIAL_COUNTER.next_serial());
                     }
                 }
@@ -629,41 +747,90 @@ fn handle_window_command(
         }
         "move" => {
             let id = id.ok_or_else(|| "move requires a window id".to_owned())?;
-            let x = request.get("x").and_then(serde_json::Value::as_i64).ok_or_else(|| "move requires integer x".to_owned())? as i32;
-            let y = request.get("y").and_then(serde_json::Value::as_i64).ok_or_else(|| "move requires integer y".to_owned())? as i32;
+            let x = request
+                .get("x")
+                .and_then(serde_json::Value::as_i64)
+                .ok_or_else(|| "move requires integer x".to_owned())? as i32;
+            let y = request
+                .get("y")
+                .and_then(serde_json::Value::as_i64)
+                .ok_or_else(|| "move requires integer y".to_owned())? as i32;
             let (window, workspace, minimized) = {
-                let managed = state.windows.get_mut(&id).ok_or_else(|| format!("unknown window {id}"))?;
+                let managed = state
+                    .windows
+                    .get_mut(&id)
+                    .ok_or_else(|| format!("unknown window {id}"))?;
                 managed.location = (x, y).into();
                 (managed.window.clone(), managed.workspace, managed.minimized)
             };
-            if !minimized && workspace == state.active_workspace { state.space.map_element(window, (x, y), false); }
+            if !minimized && workspace == state.active_workspace {
+                state.space.map_element(window, (x, y), false);
+            }
             Ok(serde_json::json!({ "id": id, "x": x, "y": y }))
         }
         "maximize" => {
             let id = id.ok_or_else(|| "maximize requires a window id".to_owned())?;
-            let window = state.windows.get(&id).ok_or_else(|| format!("unknown window {id}"))?.window.clone();
+            let window = state
+                .windows
+                .get(&id)
+                .ok_or_else(|| format!("unknown window {id}"))?
+                .window
+                .clone();
             let maximized = state.windows.get(&id).expect("validated window").maximized;
-            let toplevel = window.toplevel().ok_or_else(|| "window has no Wayland toplevel".to_owned())?;
+            let toplevel = window
+                .toplevel()
+                .ok_or_else(|| "window has no Wayland toplevel".to_owned())?;
             if maximized {
-                let restore = state.windows.get_mut(&id).expect("validated window").restore_geometry.take()
+                let restore = state
+                    .windows
+                    .get_mut(&id)
+                    .expect("validated window")
+                    .restore_geometry
+                    .take()
                     .ok_or_else(|| "window has no saved geometry to restore".to_owned())?;
                 let (location, size) = restore;
-                state.windows.get_mut(&id).expect("validated window").maximized = false;
-                state.windows.get_mut(&id).expect("validated window").location = location;
+                state
+                    .windows
+                    .get_mut(&id)
+                    .expect("validated window")
+                    .maximized = false;
+                state
+                    .windows
+                    .get_mut(&id)
+                    .expect("validated window")
+                    .location = location;
                 toplevel.with_pending_state(|pending| {
                     pending.states.unset(xdg_toplevel::State::Maximized);
                     pending.size = Some(size);
                 });
                 state.space.map_element(window, location, true);
             } else {
-                let output_mode = state.output.as_ref().and_then(Output::current_mode)
+                let output_mode = state
+                    .output
+                    .as_ref()
+                    .and_then(Output::current_mode)
                     .ok_or_else(|| "compositor output has no current mode".to_owned())?;
-                let location = state.space.element_location(&window).unwrap_or((0, 0).into());
+                let location = state
+                    .space
+                    .element_location(&window)
+                    .unwrap_or((0, 0).into());
                 let size = window.geometry().size;
                 let logical_size = (output_mode.size.w, output_mode.size.h).into();
-                state.windows.get_mut(&id).expect("validated window").restore_geometry = Some((location, size));
-                state.windows.get_mut(&id).expect("validated window").maximized = true;
-                state.windows.get_mut(&id).expect("validated window").location = (0, 0).into();
+                state
+                    .windows
+                    .get_mut(&id)
+                    .expect("validated window")
+                    .restore_geometry = Some((location, size));
+                state
+                    .windows
+                    .get_mut(&id)
+                    .expect("validated window")
+                    .maximized = true;
+                state
+                    .windows
+                    .get_mut(&id)
+                    .expect("validated window")
+                    .location = (0, 0).into();
                 toplevel.with_pending_state(|pending| {
                     pending.states.set(xdg_toplevel::State::Maximized);
                     pending.size = Some(logical_size);
@@ -675,11 +842,18 @@ fn handle_window_command(
         }
         "fullscreen" => {
             let id = id.ok_or_else(|| "fullscreen requires a window id".to_owned())?;
-            let window = state.windows.get(&id).ok_or_else(|| format!("unknown window {id}"))?.window.clone();
+            let window = state
+                .windows
+                .get(&id)
+                .ok_or_else(|| format!("unknown window {id}"))?
+                .window
+                .clone();
             let managed = state.windows.get_mut(&id).expect("validated window");
             managed.fullscreen = !managed.fullscreen;
             let fullscreen = managed.fullscreen;
-            let toplevel = window.toplevel().ok_or_else(|| "window has no Wayland toplevel".to_owned())?;
+            let toplevel = window
+                .toplevel()
+                .ok_or_else(|| "window has no Wayland toplevel".to_owned())?;
             toplevel.with_pending_state(|pending| {
                 if fullscreen {
                     pending.states.set(xdg_toplevel::State::Fullscreen);
@@ -692,25 +866,64 @@ fn handle_window_command(
         }
         "resize" => {
             let id = id.ok_or_else(|| "resize requires a window id".to_owned())?;
-            let width = request.get("width").and_then(serde_json::Value::as_i64).filter(|v| *v > 0 && *v <= i32::MAX as i64).ok_or_else(|| "resize requires a positive width".to_owned())? as i32;
-            let height = request.get("height").and_then(serde_json::Value::as_i64).filter(|v| *v > 0 && *v <= i32::MAX as i64).ok_or_else(|| "resize requires a positive height".to_owned())? as i32;
-            let window = state.windows.get(&id).ok_or_else(|| format!("unknown window {id}"))?.window.clone();
-            let toplevel = window.toplevel().ok_or_else(|| "window has no Wayland toplevel".to_owned())?;
+            let width = request
+                .get("width")
+                .and_then(serde_json::Value::as_i64)
+                .filter(|v| *v > 0 && *v <= i32::MAX as i64)
+                .ok_or_else(|| "resize requires a positive width".to_owned())?
+                as i32;
+            let height = request
+                .get("height")
+                .and_then(serde_json::Value::as_i64)
+                .filter(|v| *v > 0 && *v <= i32::MAX as i64)
+                .ok_or_else(|| "resize requires a positive height".to_owned())?
+                as i32;
+            let window = state
+                .windows
+                .get(&id)
+                .ok_or_else(|| format!("unknown window {id}"))?
+                .window
+                .clone();
+            let toplevel = window
+                .toplevel()
+                .ok_or_else(|| "window has no Wayland toplevel".to_owned())?;
             toplevel.with_pending_state(|pending| pending.size = Some((width, height).into()));
             toplevel.send_configure();
             Ok(serde_json::json!({ "id": id, "width": width, "height": height }))
         }
         "workspace" => {
-            let workspace = request.get("workspace").and_then(serde_json::Value::as_u64)
-                .filter(|v| *v > 0 && *v <= u32::MAX as u64).ok_or_else(|| "workspace requires a positive integer".to_owned())? as u32;
-            let visible = state.windows.values().filter(|w| w.workspace == workspace && !w.minimized)
-                .map(|w| (w.window.clone(), w.location)).collect::<Vec<_>>();
+            let workspace = request
+                .get("workspace")
+                .and_then(serde_json::Value::as_u64)
+                .filter(|v| *v > 0 && *v <= u32::MAX as u64)
+                .ok_or_else(|| "workspace requires a positive integer".to_owned())?
+                as u32;
+            let visible = state
+                .windows
+                .values()
+                .filter(|w| w.workspace == workspace && !w.minimized)
+                .map(|w| (w.window.clone(), w.location))
+                .collect::<Vec<_>>();
             let mapped = state.space.elements().cloned().collect::<Vec<_>>();
-            for window in mapped { state.space.unmap_elem(&window); }
+            for window in mapped {
+                state.space.unmap_elem(&window);
+            }
             state.active_workspace = workspace;
-            for (window, location) in visible { state.space.map_element(window, location, false); }
-            state.focused_window = state.space.elements().next_back().map(|window| window.id() as u64);
-            if let Some(surface) = state.space.elements().next_back().and_then(|window| window.toplevel()).map(|toplevel| toplevel.wl_surface().clone()) {
+            for (window, location) in visible {
+                state.space.map_element(window, location, false);
+            }
+            state.focused_window = state
+                .space
+                .elements()
+                .next_back()
+                .map(|window| window.id() as u64);
+            if let Some(surface) = state
+                .space
+                .elements()
+                .next_back()
+                .and_then(|window| window.toplevel())
+                .map(|toplevel| toplevel.wl_surface().clone())
+            {
                 keyboard.set_focus(state, Some(surface), SERIAL_COUNTER.next_serial());
             } else {
                 keyboard.set_focus(state, Option::<smithay::reexports::wayland_server::protocol::wl_surface::WlSurface>::None, SERIAL_COUNTER.next_serial());
@@ -719,19 +932,41 @@ fn handle_window_command(
         }
         "move_workspace" => {
             let id = id.ok_or_else(|| "move_workspace requires a window id".to_owned())?;
-            let workspace = request.get("workspace").and_then(serde_json::Value::as_u64)
-                .filter(|v| *v > 0 && *v <= u32::MAX as u64).ok_or_else(|| "move_workspace requires a positive integer".to_owned())? as u32;
+            let workspace = request
+                .get("workspace")
+                .and_then(serde_json::Value::as_u64)
+                .filter(|v| *v > 0 && *v <= u32::MAX as u64)
+                .ok_or_else(|| "move_workspace requires a positive integer".to_owned())?
+                as u32;
             let (window, old_workspace, minimized, location) = {
-                let managed = state.windows.get_mut(&id).ok_or_else(|| format!("unknown window {id}"))?;
+                let managed = state
+                    .windows
+                    .get_mut(&id)
+                    .ok_or_else(|| format!("unknown window {id}"))?;
                 let old = managed.workspace;
                 managed.workspace = workspace;
-                (managed.window.clone(), old, managed.minimized, managed.location)
+                (
+                    managed.window.clone(),
+                    old,
+                    managed.minimized,
+                    managed.location,
+                )
             };
-            if old_workspace == state.active_workspace && workspace != state.active_workspace && !minimized {
+            if old_workspace == state.active_workspace
+                && workspace != state.active_workspace
+                && !minimized
+            {
                 state.space.unmap_elem(&window);
                 if state.focused_window == Some(id) {
-                    state.focused_window = state.space.elements().next_back().map(|window| window.id() as u64);
-                    let surface = state.space.elements().next_back()
+                    state.focused_window = state
+                        .space
+                        .elements()
+                        .next_back()
+                        .map(|window| window.id() as u64);
+                    let surface = state
+                        .space
+                        .elements()
+                        .next_back()
                         .and_then(|window| window.toplevel())
                         .map(|toplevel| toplevel.wl_surface().clone());
                     keyboard.set_focus(state, surface, SERIAL_COUNTER.next_serial());
@@ -740,8 +975,12 @@ fn handle_window_command(
             if workspace == state.active_workspace && !minimized {
                 state.space.map_element(window, location, true);
                 state.focused_window = Some(id);
-                if let Some(surface) = state.windows.get(&id).and_then(|managed| managed.window.toplevel())
-                    .map(|toplevel| toplevel.wl_surface().clone()) {
+                if let Some(surface) = state
+                    .windows
+                    .get(&id)
+                    .and_then(|managed| managed.window.toplevel())
+                    .map(|toplevel| toplevel.wl_surface().clone())
+                {
                     keyboard.set_focus(state, Some(surface), SERIAL_COUNTER.next_serial());
                 }
             }
