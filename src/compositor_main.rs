@@ -228,6 +228,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         output_manager_state: OutputManagerState::new_with_xdg_output::<Compositor>(
             &display_handle,
         ),
+        output: None,
         seat,
     };
 
