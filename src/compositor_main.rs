@@ -474,7 +474,9 @@ impl Compositor {
             let managed = self.windows.get(&id).expect("validated window");
             (
                 managed.window.clone(),
-                self.space.element_location(&managed.window).unwrap_or(managed.location),
+                self.space
+                    .element_location(&managed.window)
+                    .unwrap_or(managed.location),
                 managed.window.geometry().size,
                 managed.fullscreen,
                 managed.maximized,
