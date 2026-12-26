@@ -64,6 +64,7 @@ pub fn request(command: &str, payload: &serde_json::Value) -> Result<serde_json:
 
     let mut request = payload.clone();
     request["command"] = serde_json::Value::String(command.to_owned());
+    request["protocol"] = serde_json::json!(1);
     stream.write_all(request.to_string().as_bytes())
         .map_err(|error| format!("Could not send compositor request: {error}"))?;
     stream.shutdown(Shutdown::Write)
@@ -74,6 +75,9 @@ pub fn request(command: &str, payload: &serde_json::Value) -> Result<serde_json:
         .map_err(|error| format!("Could not read compositor response: {error}"))?;
     let response: serde_json::Value = serde_json::from_str(&response)
         .map_err(|error| format!("Compositor returned invalid JSON: {error}"))?;
+    if response.get("protocol").and_then(serde_json::Value::as_u64) != Some(1) {
+        return Err("Terminal compositor returned an unsupported control protocol version".to_owned());
+    }
     if !response.get("ok").and_then(serde_json::Value::as_bool).unwrap_or(false) {
         return Err(response.get("error").and_then(serde_json::Value::as_str)
             .unwrap_or("Compositor rejected the request").to_owned());
