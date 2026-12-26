@@ -445,7 +445,7 @@ pub fn discover() -> Vec<DiscoveredApp> {
             }
         }
     }
-apps.extend(discover_steam_games(&apps));
+    apps.extend(discover_steam_games(&apps));
     apps.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
     apps
 }
@@ -516,10 +516,18 @@ fn discover_steam_games(apps: &[DiscoveredApp]) -> Vec<DiscoveredApp> {
                 continue;
             };
             let values = parse_key_values(&contents);
-            let Some(app_id) = values.iter().find(|(key, _)| key == "appid").map(|(_, value)| value.clone()) else {
+            let Some(app_id) = values
+                .iter()
+                .find(|(key, _)| key == "appid")
+                .map(|(_, value)| value.clone())
+            else {
                 continue;
             };
-            let Some(name) = values.iter().find(|(key, _)| key == "name").map(|(_, value)| value.clone()) else {
+            let Some(name) = values
+                .iter()
+                .find(|(key, _)| key == "name")
+                .map(|(_, value)| value.clone())
+            else {
                 continue;
             };
             if !seen_ids.insert(app_id.clone()) {
@@ -858,7 +866,6 @@ mod tests {
         assert!(app.executable.is_empty());
         assert!(app.args.is_empty());
     }
-
 
     #[test]
     fn steam_manifest_parser_reads_app_id_and_game_name() {
