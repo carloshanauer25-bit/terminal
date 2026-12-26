@@ -490,7 +490,7 @@ fn discover_appimages(apps: &[DiscoveredApp]) -> Vec<DiscoveredApp> {
             let Some(name) = canonical.file_stem().and_then(|name| name.to_str()) else {
                 continue;
             };
-            let mut app = DiscoveredApp {
+            let app = DiscoveredApp {
                 id: format!("appimage:{}", canonical.display()),
                 name: name.to_owned(),
                 comment: "AppImage application".to_owned(),
@@ -505,7 +505,6 @@ fn discover_appimages(apps: &[DiscoveredApp]) -> Vec<DiscoveredApp> {
                 terminal: false,
             };
             // AppImage entries are direct executable launches, never shell commands.
-            app.args.clear();
             discovered.push(app);
         }
     }
@@ -526,6 +525,7 @@ fn collect_appimages(directory: &Path, depth: usize) -> Vec<PathBuf> {
             paths.extend(collect_appimages(&path, depth - 1));
         } else if path
             .extension()
+            .and_then(|extension| extension.to_str())
             .is_some_and(|extension| extension.eq_ignore_ascii_case("AppImage"))
         {
             paths.push(path);
