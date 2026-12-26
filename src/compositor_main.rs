@@ -263,6 +263,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         children.push(spawn_application(
             &initial_command[0],
             &initial_command[1..],
+            &socket_name,
         )?);
     }
 
@@ -419,7 +420,11 @@ fn spawn_application(
     command.spawn()
 }
 
-fn handle_launch_request(\n    stream: &mut UnixStream,\n    children: &mut Vec<Child>,\n    wayland_display: &std::ffi::OsStr,\n) {
+fn handle_launch_request(
+    stream: &mut UnixStream,
+    children: &mut Vec<Child>,
+    wayland_display: &std::ffi::OsStr,
+) {
     let result = (|| -> Result<i32, String> {
         let mut request = String::new();
         stream
@@ -448,7 +453,11 @@ fn handle_launch_request(\n    stream: &mut UnixStream,\n    children: &mut Vec<
             })
             .transpose()?
             .unwrap_or_default();
-        let child = spawn_application(std::ffi::OsStr::new(executable), &arguments, wayland_display)
+        let child = spawn_application(
+            std::ffi::OsStr::new(executable),
+            &arguments,
+            wayland_display,
+        )
             .map_err(|error| error.to_string())?;
         let process_group = child.id() as i32;
         children.push(child);
