@@ -47,7 +47,10 @@ impl WindowBackend {
     }
 
     pub fn refresh_if_due(&mut self) {
-        if self.last_refresh.is_none_or(|last| last.elapsed() >= Duration::from_millis(400)) {
+        if self
+            .last_refresh
+            .is_none_or(|last| last.elapsed() >= Duration::from_millis(400))
+        {
             self.refresh_now();
         }
     }
@@ -56,8 +59,11 @@ impl WindowBackend {
         self.last_refresh = Some(Instant::now());
         match compositor_client::request("list", &serde_json::json!({})) {
             Ok(response) => {
-                let windows = response.get("windows").and_then(serde_json::Value::as_array)
-                    .cloned().unwrap_or_default();
+                let windows = response
+                    .get("windows")
+                    .and_then(serde_json::Value::as_array)
+                    .cloned()
+                    .unwrap_or_default();
                 self.windows = windows.iter().filter_map(parse_window).collect();
                 self.available = true;
                 self.error = None;
@@ -87,7 +93,10 @@ impl WindowBackend {
     }
 
     pub fn move_to_workspace(&self, id: u64, workspace: usize) -> Result<(), String> {
-        self.command("move_workspace", serde_json::json!({ "id": id, "workspace": workspace }))
+        self.command(
+            "move_workspace",
+            serde_json::json!({ "id": id, "workspace": workspace }),
+        )
     }
 
     pub fn set_workspace(&self, workspace: usize) -> Result<(), String> {
@@ -107,7 +116,10 @@ impl WindowBackend {
     }
 
     pub fn resize(&self, id: u64, width: u32, height: u32) -> Result<(), String> {
-        self.command("resize", serde_json::json!({ "id": id, "width": width, "height": height }))
+        self.command(
+            "resize",
+            serde_json::json!({ "id": id, "width": width, "height": height }),
+        )
     }
 
     fn command(&self, name: &str, payload: serde_json::Value) -> Result<(), String> {
@@ -118,14 +130,37 @@ impl WindowBackend {
 fn parse_window(value: &serde_json::Value) -> Option<ExternalWindow> {
     Some(ExternalWindow {
         id: value.get("id")?.as_u64()?,
-        title: value.get("title").and_then(serde_json::Value::as_str).unwrap_or_default().to_owned(),
-        app_id: value.get("app_id").and_then(serde_json::Value::as_str).unwrap_or_default().to_owned(),
-        pid: value.get("pid").and_then(serde_json::Value::as_i64).and_then(|pid| i32::try_from(pid).ok()),
-        process_group: value.get("process_group").and_then(serde_json::Value::as_i64).and_then(|pid| i32::try_from(pid).ok()),
+        title: value
+            .get("title")
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or_default()
+            .to_owned(),
+        app_id: value
+            .get("app_id")
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or_default()
+            .to_owned(),
+        pid: value
+            .get("pid")
+            .and_then(serde_json::Value::as_i64)
+            .and_then(|pid| i32::try_from(pid).ok()),
+        process_group: value
+            .get("process_group")
+            .and_then(serde_json::Value::as_i64)
+            .and_then(|pid| i32::try_from(pid).ok()),
         workspace_id: value.get("workspace").and_then(serde_json::Value::as_u64),
-        is_focused: value.get("focused").and_then(serde_json::Value::as_bool).unwrap_or(false),
-        minimized: value.get("minimized").and_then(serde_json::Value::as_bool).unwrap_or(false),
-        maximized: value.get("maximized").and_then(serde_json::Value::as_bool).unwrap_or(false),
+        is_focused: value
+            .get("focused")
+            .and_then(serde_json::Value::as_bool)
+            .unwrap_or(false),
+        minimized: value
+            .get("minimized")
+            .and_then(serde_json::Value::as_bool)
+            .unwrap_or(false),
+        maximized: value
+            .get("maximized")
+            .and_then(serde_json::Value::as_bool)
+            .unwrap_or(false),
     })
 }
 
@@ -143,7 +178,8 @@ mod tests {
             "focused": true,
             "minimized": false,
             "maximized": true
-        })).unwrap();
+        }))
+        .unwrap();
         assert_eq!(window.id, 42);
         assert_eq!(window.title, "Browser");
         assert_eq!(window.app_id, "org.example.Browser");
