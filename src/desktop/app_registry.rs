@@ -976,10 +976,8 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn appimage_scanner_finds_executable_images() {
-        let directory = std::env::temp_dir().join(format!(
-            "terminal-desktop-appimages-{}",
-            std::process::id()
-        ));
+        let directory =
+            std::env::temp_dir().join(format!("terminal-desktop-appimages-{}", std::process::id()));
         fs::create_dir_all(&directory).unwrap();
         let appimage = directory.join("Example.AppImage");
         fs::write(&appimage, b"fixture").unwrap();
