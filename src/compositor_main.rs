@@ -728,8 +728,7 @@ fn handle_window_command(
                 .expect("validated window")
                 .minimized = true;
             if state.focused_window == Some(id) {
-                state.focused_window = state
-                    .topmost_window_id();
+                state.focused_window = state.topmost_window_id();
                 let surface = state
                     .space
                     .elements()
@@ -934,8 +933,7 @@ fn handle_window_command(
             for (window, location) in visible {
                 state.space.map_element(window, location, false);
             }
-            state.focused_window = state
-                .topmost_window_id();
+            state.focused_window = state.topmost_window_id();
             if let Some(surface) = state
                 .space
                 .elements()
@@ -977,8 +975,7 @@ fn handle_window_command(
             {
                 state.space.unmap_elem(&window);
                 if state.focused_window == Some(id) {
-                    state.focused_window = state
-                        .topmost_window_id();
+                    state.focused_window = state.topmost_window_id();
                     let surface = state
                         .space
                         .elements()
