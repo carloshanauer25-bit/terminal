@@ -250,7 +250,7 @@ impl XWaylandKeyboardGrabHandler for Compositor {
             managed
                 .window
                 .x11_surface()
-                .filter(|x11_surface| x11_surface.wl_surface() == surface)
+                .filter(|x11_surface| x11_surface.wl_surface().as_ref() == Some(surface))
                 .map(|_| surface.clone())
         })
     }
