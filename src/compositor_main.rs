@@ -135,16 +135,20 @@ impl XdgShellHandler for Compositor {
         let offset = 36 + (index % 8) * 28;
         let window = Window::new_wayland_window(surface);
         let id = window.id() as u64;
-        self.space.map_element(window.clone(), (offset, offset), true);
-        self.windows.insert(id, ManagedWindow {
-            window,
-            workspace: self.active_workspace,
-            location: (offset, offset).into(),
-            minimized: false,
-            fullscreen: false,
-            maximized: false,
-            restore_geometry: None,
-        });
+        self.space
+            .map_element(window.clone(), (offset, offset), true);
+        self.windows.insert(
+            id,
+            ManagedWindow {
+                window,
+                workspace: self.active_workspace,
+                location: (offset, offset).into(),
+                minimized: false,
+                fullscreen: false,
+                maximized: false,
+                restore_geometry: None,
+            },
+        );
         self.focused_window = Some(id);
         if let (Some(keyboard), Some(surface)) = (
             self.seat.get_keyboard(),
@@ -167,8 +171,15 @@ impl XdgShellHandler for Compositor {
                 self.space.unmap_elem(&managed.window);
             }
             if self.focused_window == Some(id) {
-                self.focused_window = self.space.elements().next_back().map(|window| window.id() as u64);
-                let surface = self.space.elements().next_back()
+                self.focused_window = self
+                    .space
+                    .elements()
+                    .next_back()
+                    .map(|window| window.id() as u64);
+                let surface = self
+                    .space
+                    .elements()
+                    .next_back()
                     .and_then(|window| window.toplevel())
                     .map(|toplevel| toplevel.wl_surface().clone());
                 if let Some(keyboard) = self.seat.get_keyboard() {
