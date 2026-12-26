@@ -1,3 +1,5 @@
+mod grabs;
+
 //! First nested implementation of Terminal's own Wayland compositor.
 //!
 //! This process owns a separate Wayland display. The host compositor only sees
@@ -18,6 +20,7 @@ use std::{
     time::Instant,
 };
 
+use grabs::{move_grab::MoveSurfaceGrab, resize_grab::ResizeSurfaceGrab};
 use smithay::{
     backend::{
         input::{
@@ -39,13 +42,13 @@ use smithay::{
     input::{
         Seat, SeatHandler, SeatState,
         keyboard::FilterResult,
-        pointer::{ButtonEvent, MotionEvent},
+        pointer::{ButtonEvent, Focus, GrabStartData as PointerGrabStartData, MotionEvent},
     },
     output::{Mode, Output, PhysicalProperties, Subpixel},
     reexports::{
         wayland_protocols::xdg::shell::server::xdg_toplevel,
         wayland_server::{
-            Client, Display, ListeningSocket,
+            Client, Display, ListeningSocket, Resource,
             backend::{ClientData, ClientId, DisconnectReason},
             protocol::{
                 wl_buffer, wl_seat,
@@ -211,6 +214,86 @@ impl XdgShellHandler for Compositor {
         }
     }
 
+    fn move_request(&mut self, surface: ToplevelSurface, seat: wl_seat::WlSeat, serial: Serial) {
+        let seat = Seat::from_resource(&seat).unwrap();
+        let wl_surface = surface.wl_surface();
+        let Some(start_data) = check_grab(&seat, wl_surface, serial) else {
+            return;
+        };
+        let Some(pointer) = seat.get_pointer() else {
+            return;
+        };
+        let Some(window) = self
+            .space
+            .elements()
+            .find(|window| {
+                window
+                    .toplevel()
+                    .is_some_and(|toplevel| toplevel.wl_surface() == wl_surface)
+            })
+            .cloned()
+        else {
+            return;
+        };
+        let Some(initial_window_location) = self.space.element_location(&window) else {
+            return;
+        };
+        pointer.set_grab(
+            self,
+            MoveSurfaceGrab {
+                start_data,
+                window,
+                initial_window_location,
+            },
+            serial,
+            Focus::Clear,
+        );
+    }
+
+    fn resize_request(
+        &mut self,
+        surface: ToplevelSurface,
+        seat: wl_seat::WlSeat,
+        serial: Serial,
+        edges: xdg_toplevel::ResizeEdge,
+    ) {
+        let seat = Seat::from_resource(&seat).unwrap();
+        let wl_surface = surface.wl_surface();
+        let Some(start_data) = check_grab(&seat, wl_surface, serial) else {
+            return;
+        };
+        let Some(pointer) = seat.get_pointer() else {
+            return;
+        };
+        let Some(window) = self
+            .space
+            .elements()
+            .find(|window| {
+                window
+                    .toplevel()
+                    .is_some_and(|toplevel| toplevel.wl_surface() == wl_surface)
+            })
+            .cloned()
+        else {
+            return;
+        };
+        let Some(initial_window_location) = self.space.element_location(&window) else {
+            return;
+        };
+        let initial_window_size = window.geometry().size;
+        surface.with_pending_state(|state| {
+            state.states.set(xdg_toplevel::State::Resizing);
+        });
+        surface.send_pending_configure();
+        let grab = ResizeSurfaceGrab::start(
+            start_data,
+            window,
+            edges.into(),
+            Rectangle::new(initial_window_location, initial_window_size),
+        );
+        pointer.set_grab(self, grab, serial, Focus::Clear);
+    }
+
     fn new_popup(&mut self, _surface: PopupSurface, _positioner: PositionerState) {}
 
     fn grab(&mut self, _surface: PopupSurface, _seat: wl_seat::WlSeat, _serial: Serial) {}
@@ -268,6 +351,15 @@ impl CompositorHandler for Compositor {
             .map(|managed| managed.window.clone())
         {
             window.on_commit();
+        }
+        if let Some((window, location)) =
+            grabs::resize_grab::handle_commit(&mut self.space, surface)
+        {
+            if let Some(id) = self.window_id(&window) {
+                if let Some(managed) = self.windows.get_mut(&id) {
+                    managed.location = location;
+                }
+            }
         }
     }
 }
@@ -575,6 +667,23 @@ fn spawn_application(
         .env_remove("DISPLAY");
     command.process_group(0);
     command.spawn()
+}
+
+fn check_grab(
+    seat: &Seat<Compositor>,
+    surface: &WlSurface,
+    serial: Serial,
+) -> Option<PointerGrabStartData<Compositor>> {
+    let pointer = seat.get_pointer()?;
+    if !pointer.has_grab(serial) {
+        return None;
+    }
+    let start_data = pointer.grab_start_data()?;
+    let (focus, _) = start_data.focus.as_ref()?;
+    if !focus.id().same_client_as(&surface.id()) {
+        return None;
+    }
+    Some(start_data)
 }
 
 fn handle_control_request(
