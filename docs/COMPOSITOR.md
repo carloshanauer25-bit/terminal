@@ -63,14 +63,14 @@ Documentation: https://docs.rs/smithay/
 
 ## Current implementation status
 
-The repository now contains an initial opt-in nested compositor binary, `terminal-compositor`, built on Smithay's Winit/GLES backend. It creates a private Wayland socket, advertises an output, accepts Wayland clients, configures basic xdg-shell toplevels, forwards host keyboard input to the focused first toplevel, composites client surface trees, and sends frame callbacks. It can launch one child application with the compositor's `WAYLAND_DISPLAY`.
+The repository now contains an opt-in nested compositor binary, `terminal-compositor`, built on Smithay's Winit/GLES backend. It creates a private Wayland socket and output, accepts Wayland clients, configures basic xdg-shell toplevels, forwards keyboard and pointer events, composites client surface trees, and sends frame callbacks. A private Unix control socket accepts app-launch requests from Terminal Desktop; GUI apps are started as independent native processes with Terminal's `WAYLAND_DISPLAY`.
 
-Build and launch on a Linux development session:
+Build both desktop binaries on Linux:
 
 ```sh
-cargo run --features compositor --bin terminal-compositor -- foot
+cargo build --features compositor --bins
 ```
 
-Replace `foot` with an installed Wayland application. The compositor uses `XDG_RUNTIME_DIR` to create its socket. This is an early protocol/rendering proof, not yet a complete desktop compositor.
+Terminal Desktop starts the sibling `terminal-compositor` binary on the first GUI-app launch, then sends the selected app's executable and arguments over the private control socket. To run the nested compositor manually without launching an app, run `./target/debug/terminal-compositor`. The compositor uses `XDG_RUNTIME_DIR` for both sockets.
 
-Not implemented in this bootstrap yet: pointer event forwarding and click-to-focus, window placement/stacking policy, decorations, popups, clipboard correctness, dmabuf import/zero-copy validation, XWayland, app registry integration, shell IPC, multi-window lifecycle controls, and standalone DRM/KMS/libinput session. Do not describe graphical-app support as complete until those capabilities are implemented and runtime-tested.
+This is a working compositor bootstrap, not yet a complete desktop compositor. Current limitations include: only basic single-window focus behavior, no proper window placement/stacking or decorations, incomplete popup/clipboard handling, no dmabuf/zero-copy validation, no XWayland, no D-Bus-activatable app launch inside the compositor, no minimize/maximize/workspace lifecycle controls, and no standalone DRM/KMS/libinput session. GUI apps are not complete until these capabilities are implemented and runtime-tested.
