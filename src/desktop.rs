@@ -633,7 +633,17 @@ impl TerminalDesktop {
         ui.horizontal_wrapped(|ui| {
             for app in apps {
                 let favorite = self.app_registry.is_favorite(&app.id);
-                let status = self.app_registry.status(&app.id);
+                let has_native_window = self.window_backend.windows().iter().any(|window| {
+                    self.app_registry
+                        .app_for_window(window.process_group, &window.app_id)
+                        .as_deref()
+                        == Some(app.id.as_str())
+                });
+                let status = if has_native_window {
+                    AppStatus::Running
+                } else {
+                    self.app_registry.status(&app.id)
+                };
                 egui::Frame::new()
                     .fill(SURFACE)
                     .stroke(egui::Stroke::new(1.0, BORDER))
@@ -803,9 +813,9 @@ impl TerminalDesktop {
         } else {
             let external_windows = self.window_backend.windows().to_vec();
             for window in external_windows {
-                let managed_app = window
-                    .process_group
-                    .and_then(|group| self.app_registry.app_for_process_group(group));
+                let managed_app = self
+                    .app_registry
+                    .app_for_window(window.process_group, &window.app_id);
                 ui.horizontal(|ui| {
                     ui.vertical(|ui| {
                         ui.label(RichText::new(&window.title).strong().color(TEXT));
