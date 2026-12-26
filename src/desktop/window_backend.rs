@@ -1,8 +1,8 @@
-//! Optional native-window control through Niri's public IPC.
+//! Temporary development adapter for native-window control through Niri IPC.
 //!
-//! This adapter deliberately manages compositor-owned windows instead of
-//! trying to reparent them into the desktop host. Other compositor backends
-//! can implement the same small interface in the future.
+//! The desktop UI uses a compositor-neutral surface. Niri is only a development
+//! convenience and must never become a product dependency. A future lightweight
+//! Terminal-owned window manager can replace this adapter.
 
 use std::process::Command;
 use std::time::{Duration, Instant};
@@ -34,7 +34,12 @@ impl WindowBackend {
         self.error.as_deref()
     }
 
-    pub fn is_available() -> bool {
+    /// Human-readable description of the currently available adapter.
+    pub fn backend_name(&self) -> &'static str {
+        if self.available() { "Development window adapter" } else { "No window adapter" }
+    }
+
+    pub fn available(&self) -> bool {
         std::env::var_os("NIRI_SOCKET").is_some()
     }
 
@@ -48,7 +53,7 @@ impl WindowBackend {
         }
         self.last_refresh = Some(Instant::now());
 
-        if !Self::is_available() {
+        if !self.available() {
             self.windows.clear();
             self.error = None;
             return;
@@ -165,8 +170,8 @@ fn process_group_for_pid(_pid: i32) -> Option<i32> {
 }
 
 fn run_niri_action(arguments: &[&str]) -> Result<(), String> {
-    if !WindowBackend::is_available() {
-        return Err("Niri IPC is not available in this session".to_owned());
+    if std::env::var_os("NIRI_SOCKET").is_none() {
+        return Err("The development window adapter is not available in this session".to_owned());
     }
     let output = Command::new("niri")
         .args(["msg", "action"])
