@@ -818,8 +818,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let mut clients = Vec::new();
     let mut calloop: EventLoop<'static, Compositor> = EventLoop::try_new()?;
     let calloop_handle = calloop.handle();
-    let xwm_handle = calloop_handle.clone();
-    let (xwayland, xwayland_client) = XWayland::spawn(
+    match XWayland::spawn(
         &display_handle,
         None,
         std::iter::empty::<(String, String)>(),
@@ -827,22 +826,33 @@ fn main() -> Result<(), Box<dyn Error>> {
         std::process::Stdio::null(),
         std::process::Stdio::null(),
         |_| (),
-    )?;
-    calloop_handle.insert_source(xwayland, move |event, _, compositor| match event {
-        XWaylandEvent::Ready {
-            x11_socket,
-            display_number,
-        } => match X11Wm::start_wm(xwm_handle.clone(), x11_socket, xwayland_client.clone()) {
-            Ok(wm) => {
-                compositor.xwm = Some(wm);
-                compositor.xdisplay = Some(display_number);
-            }
-            Err(error) => {
-                eprintln!("Terminal: failed to initialize XWayland window manager: {error}")
-            }
-        },
-        XWaylandEvent::Error => eprintln!("Terminal: XWayland failed to start"),
-    })?;
+    ) {
+        Ok((xwayland, xwayland_client)) => {
+            let xwm_handle = calloop_handle.clone();
+            calloop_handle.insert_source(xwayland, move |event, _, compositor| match event {
+                XWaylandEvent::Ready {
+                    x11_socket,
+                    display_number,
+                } => match X11Wm::start_wm(
+                    xwm_handle.clone(),
+                    x11_socket,
+                    xwayland_client.clone(),
+                ) {
+                    Ok(wm) => {
+                        compositor.xwm = Some(wm);
+                        compositor.xdisplay = Some(display_number);
+                    }
+                    Err(error) => {
+                        eprintln!("Terminal: failed to initialize XWayland window manager: {error}")
+                    }
+                },
+                XWaylandEvent::Error => eprintln!("Terminal: XWayland failed to start"),
+            })?;
+        }
+        Err(error) => {
+            eprintln!("Terminal: XWayland is unavailable; X11 apps are disabled: {error}");
+        }
+    }
     let start_time = Instant::now();
     let mut children = Vec::new();
     if !initial_command.is_empty() {
