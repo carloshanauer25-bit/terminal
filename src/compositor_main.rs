@@ -130,7 +130,7 @@ fn main() -> Result<(), Box<dyn Error>> {
 
     let keyboard = state.seat.add_keyboard(Default::default(), 200, 200)?;
     let listener = ListeningSocket::bind("terminal-wayland")?;
-    let socket_name = listener.socket_name().to_os_string();
+    let socket_name = std::ffi::OsString::from("terminal-wayland");
     // This process is the compositor boundary: children inherit our socket,
     // never the host session's WAYLAND_DISPLAY.
     unsafe { std::env::set_var("WAYLAND_DISPLAY", &socket_name); }
@@ -141,7 +141,9 @@ fn main() -> Result<(), Box<dyn Error>> {
     let mut child: Child = Command::new(&command[0]).args(&command[1..]).spawn()?;
 
     loop {
-        let status = winit.dispatch_new_events(|event| match event {
+        let mut close_requested = false;
+        winit.dispatch_new_events(|event| match event {
+            WinitEvent::CloseRequested => close_requested = true,
             WinitEvent::Input(InputEvent::Keyboard { event }) => {
                 keyboard.input::<(), _>(
                     &mut state,
@@ -159,7 +161,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             }
             _ => {}
         });
-        if matches!(status, ::winit::event_loop::pump_events::PumpStatus::Exit(_)) { break; }
+        if close_requested { break; }
 
         let size = backend.window_size();
         let damage = Rectangle::from_size(size);
