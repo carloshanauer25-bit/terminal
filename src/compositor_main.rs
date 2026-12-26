@@ -578,15 +578,21 @@ fn handle_window_command(
             Ok(serde_json::json!({ "id": id, "minimized": true }))
         }
         "restore" => {
+            let id = id.ok_or_else(|| "restore requires a window id".to_owned())?;
             let (window, location, workspace, minimized) = {
-                let managed = state.windows.get(&id.ok_or_else(|| "restore requires a window id".to_owned())?)
-                    .ok_or_else(|| "unknown window".to_owned())?;
+                let managed = state.windows.get(&id).ok_or_else(|| format!("unknown window {id}"))?;
                 (managed.window.clone(), managed.location, managed.workspace, managed.minimized)
             };
-            if minimized && workspace == state.active_workspace {
-                state.space.map_element(window, location, true);
-                state.windows.get_mut(&id.unwrap()).expect("validated window").minimized = false;
-                state.focused_window = id;
+            if minimized {
+                state.windows.get_mut(&id).expect("validated window").minimized = false;
+                if workspace == state.active_workspace {
+                    state.space.map_element(window, location, true);
+                    state.focused_window = Some(id);
+                    if let Some(surface) = state.windows.get(&id).and_then(|managed| managed.window.toplevel())
+                        .map(|toplevel| toplevel.wl_surface().clone()) {
+                        keyboard.set_focus(state, Some(surface), SERIAL_COUNTER.next_serial());
+                    }
+                }
             }
             Ok(serde_json::json!({ "id": id, "minimized": false }))
         }
@@ -656,10 +662,23 @@ fn handle_window_command(
                 managed.workspace = workspace;
                 (managed.window.clone(), old, managed.minimized, managed.location)
             };
-            if old_workspace == state.active_workspace && workspace != state.active_workspace && !minimized { state.space.unmap_elem(&window); }
+            if old_workspace == state.active_workspace && workspace != state.active_workspace && !minimized {
+                state.space.unmap_elem(&window);
+                if state.focused_window == Some(id) {
+                    state.focused_window = state.space.elements().next_back().map(|window| window.id() as u64);
+                    let surface = state.space.elements().next_back()
+                        .and_then(|window| window.toplevel())
+                        .map(|toplevel| toplevel.wl_surface().clone());
+                    keyboard.set_focus(state, surface, SERIAL_COUNTER.next_serial());
+                }
+            }
             if workspace == state.active_workspace && !minimized {
                 state.space.map_element(window, location, true);
                 state.focused_window = Some(id);
+                if let Some(surface) = state.windows.get(&id).and_then(|managed| managed.window.toplevel())
+                    .map(|toplevel| toplevel.wl_surface().clone()) {
+                    keyboard.set_focus(state, Some(surface), SERIAL_COUNTER.next_serial());
+                }
             }
             Ok(serde_json::json!({ "id": id, "workspace": workspace }))
         }
