@@ -115,12 +115,10 @@ struct Compositor {
 
 impl Compositor {
     fn window_id(&self, window: &Window) -> Option<u64> {
-        let surface = window.toplevel()?.wl_surface();
+        let surface = window.wl_surface()?;
         self.windows.iter().find_map(|(id, managed)| {
-            managed
-                .window
-                .toplevel()
-                .filter(|toplevel| toplevel.wl_surface() == surface)
+            managed.window.wl_surface()
+                .filter(|candidate| candidate.as_ref() == surface.as_ref())
                 .map(|_| *id)
         })
     }
@@ -161,10 +159,8 @@ impl Compositor {
 
     fn window_id_for_surface(&self, surface: &WlSurface) -> Option<u64> {
         self.windows.iter().find_map(|(id, managed)| {
-            managed
-                .window
-                .toplevel()
-                .filter(|toplevel| toplevel.wl_surface() == surface)
+            managed.window.wl_surface()
+                .filter(|candidate| candidate.as_ref() == surface)
                 .map(|_| *id)
         })
     }
@@ -1103,14 +1099,18 @@ fn handle_window_command(
         "ping" => Ok(serde_json::json!({ "service": "terminal-compositor", "protocol": 1 })),
         "list" => {
             let mut windows = state.windows.iter().map(|(id, managed)| {
-                let (title, app_id) = managed.window.toplevel().map(|toplevel| {
+                let (title, app_id) = if let Some(toplevel) = managed.window.toplevel() {
                     with_states(toplevel.wl_surface(), |states| {
                         states.data_map.get::<XdgToplevelSurfaceData>()
                             .and_then(|data| data.lock().ok())
                             .map(|attrs| (attrs.title.clone().unwrap_or_default(), attrs.app_id.clone().unwrap_or_default()))
                             .unwrap_or_default()
                     })
-                }).unwrap_or_default();
+                } else if let Some(surface) = managed.window.x11_surface() {
+                    (surface.title(), format!("{}.{}", surface.instance(), surface.class()))
+                } else {
+                    (String::new(), String::new())
+                };
                 serde_json::json!({
                     "id": id, "title": title, "app_id": app_id,
                     "workspace": managed.workspace, "minimized": managed.minimized, "fullscreen": managed.fullscreen, "maximized": managed.maximized,
@@ -1151,11 +1151,13 @@ fn handle_window_command(
                 .windows
                 .get(&id)
                 .ok_or_else(|| format!("unknown window {id}"))?;
-            managed
-                .window
-                .toplevel()
-                .ok_or_else(|| "window has no Wayland toplevel".to_owned())?
-                .send_close();
+            if let Some(toplevel) = managed.window.toplevel() {
+                toplevel.send_close();
+            } else if let Some(surface) = managed.window.x11_surface() {
+                surface.close().map_err(|error| error.to_string())?;
+            } else {
+                return Err("window has no closeable surface".to_owned());
+            }
             Ok(serde_json::json!({ "id": id, "close_requested": true }))
         }
         "minimize" => {
