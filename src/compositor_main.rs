@@ -1088,17 +1088,13 @@ fn handle_window_command(
                 state.space.map_element(window, location, false);
             }
             state.focused_window = state.topmost_window_id();
-            if let Some(surface) = state
+            let focused_surface = state
                 .space
                 .elements()
                 .next_back()
                 .and_then(|window| window.toplevel())
-                .map(|toplevel| toplevel.wl_surface().clone())
-            {
-                keyboard.set_focus(state, Some(surface), SERIAL_COUNTER.next_serial());
-            } else {
-                keyboard.set_focus(state, Option::<smithay::reexports::wayland_server::protocol::wl_surface::WlSurface>::None, SERIAL_COUNTER.next_serial());
-            }
+                .map(|toplevel| toplevel.wl_surface().clone());
+            keyboard.set_focus(state, focused_surface, SERIAL_COUNTER.next_serial());
             Ok(serde_json::json!({ "active_workspace": workspace }))
         }
         "move_workspace" => {
