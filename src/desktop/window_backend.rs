@@ -1,8 +1,9 @@
-//! Temporary development adapter for native-window control through Niri IPC.
+//! Compositor-neutral window-management facade.
 //!
-//! The desktop UI uses a compositor-neutral surface. Niri is only a development
-//! convenience and must never become a product dependency. A future lightweight
-//! Terminal-owned window manager can replace this adapter.
+//! The desktop UI depends only on this facade. The optional Niri implementation
+//! is a development adapter; it can be removed and replaced by the future
+//! Terminal-owned lightweight window manager without changing application UI
+//! or the app registry.
 
 use std::process::Command;
 use std::time::{Duration, Instant};
@@ -18,37 +19,118 @@ pub struct ExternalWindow {
     pub is_focused: bool,
 }
 
-#[derive(Default)]
+trait WindowBackendDriver {
+    fn name(&self) -> &'static str;
+    fn windows(&self) -> &[ExternalWindow];
+    fn error(&self) -> Option<&str>;
+    fn refresh_if_due(&mut self);
+    fn refresh_now(&mut self);
+    fn focus(&self, id: u64) -> Result<(), String>;
+    fn close(&self, id: u64) -> Result<(), String>;
+    fn toggle_fullscreen(&self, id: u64) -> Result<(), String>;
+    fn move_to_workspace(&self, id: u64, workspace: usize) -> Result<(), String>;
+}
+
+/// Stable UI-facing window-management API. A missing backend is a supported
+/// state: application discovery and launching continue to work without one.
 pub struct WindowBackend {
+    driver: Option<Box<dyn WindowBackendDriver>>,
+}
+
+impl Default for WindowBackend {
+    fn default() -> Self {
+        let driver = std::env::var_os("NIRI_SOCKET")
+            .map(|_| Box::new(NiriDevelopmentBackend::default()) as Box<dyn WindowBackendDriver>);
+        Self { driver }
+    }
+}
+
+impl WindowBackend {
+    pub fn windows(&self) -> &[ExternalWindow] {
+        self.driver.as_ref().map_or(&[], |driver| driver.windows())
+    }
+
+    pub fn error(&self) -> Option<&str> {
+        self.driver.as_ref().and_then(|driver| driver.error())
+    }
+
+    pub fn backend_name(&self) -> &'static str {
+        self.driver
+            .as_ref()
+            .map_or("No window adapter", |driver| driver.name())
+    }
+
+    pub fn available(&self) -> bool {
+        self.driver.is_some()
+    }
+
+    pub fn refresh_if_due(&mut self) {
+        if let Some(driver) = self.driver.as_mut() {
+            driver.refresh_if_due();
+        }
+    }
+
+    pub fn refresh_now(&mut self) {
+        if let Some(driver) = self.driver.as_mut() {
+            driver.refresh_now();
+        }
+    }
+
+    pub fn focus(&self, id: u64) -> Result<(), String> {
+        self.driver
+            .as_ref()
+            .ok_or_else(no_backend_error)?
+            .focus(id)
+    }
+
+    pub fn close(&self, id: u64) -> Result<(), String> {
+        self.driver
+            .as_ref()
+            .ok_or_else(no_backend_error)?
+            .close(id)
+    }
+
+    pub fn toggle_fullscreen(&self, id: u64) -> Result<(), String> {
+        self.driver
+            .as_ref()
+            .ok_or_else(no_backend_error)?
+            .toggle_fullscreen(id)
+    }
+
+    pub fn move_to_workspace(&self, id: u64, workspace: usize) -> Result<(), String> {
+        self.driver
+            .as_ref()
+            .ok_or_else(no_backend_error)?
+            .move_to_workspace(id, workspace)
+    }
+}
+
+fn no_backend_error() -> String {
+    "No host window-management adapter is available".to_owned()
+}
+
+/// Optional development-only adapter. Product code must not depend on Niri.
+#[derive(Default)]
+struct NiriDevelopmentBackend {
     windows: Vec<ExternalWindow>,
     last_refresh: Option<Instant>,
     error: Option<String>,
 }
 
-impl WindowBackend {
-    pub fn windows(&self) -> &[ExternalWindow] {
+impl WindowBackendDriver for NiriDevelopmentBackend {
+    fn name(&self) -> &'static str {
+        "Temporary host window adapter"
+    }
+
+    fn windows(&self) -> &[ExternalWindow] {
         &self.windows
     }
 
-    pub fn error(&self) -> Option<&str> {
+    fn error(&self) -> Option<&str> {
         self.error.as_deref()
     }
 
-    /// Human-readable description of the currently available adapter.
-    pub fn backend_name(&self) -> &'static str {
-        if self.available() {
-            "Development window adapter"
-        } else {
-            "No window adapter"
-        }
-    }
-
-    pub fn available(&self) -> bool {
-        std::env::var_os("NIRI_SOCKET").is_some()
-    }
-
-    /// Refresh at most once every two seconds; this runs from the UI frame loop.
-    pub fn refresh_if_due(&mut self) {
+    fn refresh_if_due(&mut self) {
         if self
             .last_refresh
             .is_some_and(|last| last.elapsed() < Duration::from_secs(2))
@@ -57,7 +139,7 @@ impl WindowBackend {
         }
         self.last_refresh = Some(Instant::now());
 
-        if !self.available() {
+        if std::env::var_os("NIRI_SOCKET").is_none() {
             self.windows.clear();
             self.error = None;
             return;
@@ -75,24 +157,24 @@ impl WindowBackend {
         }
     }
 
-    pub fn refresh_now(&mut self) {
+    fn refresh_now(&mut self) {
         self.last_refresh = None;
         self.refresh_if_due();
     }
 
-    pub fn focus(&self, id: u64) -> Result<(), String> {
+    fn focus(&self, id: u64) -> Result<(), String> {
         run_niri_action(&["focus-window", "--id", &id.to_string()])
     }
 
-    pub fn close(&self, id: u64) -> Result<(), String> {
+    fn close(&self, id: u64) -> Result<(), String> {
         run_niri_action(&["close-window", "--id", &id.to_string()])
     }
 
-    pub fn toggle_fullscreen(&self, id: u64) -> Result<(), String> {
+    fn toggle_fullscreen(&self, id: u64) -> Result<(), String> {
         run_niri_action(&["fullscreen-window", "--id", &id.to_string()])
     }
 
-    pub fn move_to_workspace(&self, id: u64, workspace: usize) -> Result<(), String> {
+    fn move_to_workspace(&self, id: u64, workspace: usize) -> Result<(), String> {
         run_niri_action(&[
             "move-window-to-workspace",
             "--window-id",
@@ -108,13 +190,13 @@ fn list_niri_windows() -> Result<Vec<ExternalWindow>, String> {
     let output = Command::new("niri")
         .args(["msg", "--json", "windows"])
         .output()
-        .map_err(|error| format!("Could not run niri msg: {error}"))?;
+        .map_err(|error| format!("Could not query temporary host window adapter: {error}"))?;
     if !output.status.success() {
         return Err(String::from_utf8_lossy(&output.stderr).trim().to_owned());
     }
 
     let value: serde_json::Value = serde_json::from_slice(&output.stdout)
-        .map_err(|error| format!("Could not parse Niri window list: {error}"))?;
+        .map_err(|error| format!("Could not parse host window list: {error}"))?;
     parse_window_list(value)
 }
 
@@ -124,7 +206,7 @@ fn parse_window_list(value: serde_json::Value) -> Result<Vec<ExternalWindow>, St
         .or_else(|| value.get("Windows"))
         .or_else(|| value.as_array().map(|_| &value))
         .and_then(serde_json::Value::as_array)
-        .ok_or_else(|| "Niri returned an unexpected window-list response".to_owned())?;
+        .ok_or_else(|| "Host adapter returned an unexpected window-list response".to_owned())?;
 
     Ok(windows
         .iter()
@@ -175,13 +257,13 @@ fn process_group_for_pid(_pid: i32) -> Option<i32> {
 
 fn run_niri_action(arguments: &[&str]) -> Result<(), String> {
     if std::env::var_os("NIRI_SOCKET").is_none() {
-        return Err("The development window adapter is not available in this session".to_owned());
+        return Err(no_backend_error());
     }
     let output = Command::new("niri")
         .args(["msg", "action"])
         .args(arguments)
         .output()
-        .map_err(|error| format!("Could not run niri msg action: {error}"))?;
+        .map_err(|error| format!("Could not run temporary window adapter action: {error}"))?;
     if output.status.success() {
         Ok(())
     } else {
@@ -194,7 +276,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn parses_niri_reply_and_keeps_window_identity() {
+    fn parses_host_adapter_reply_and_keeps_window_identity() {
         let value = serde_json::json!({
             "Ok": {
                 "Windows": [{
@@ -228,5 +310,14 @@ mod tests {
         assert_eq!(windows[0].pid, None);
         assert_eq!(windows[0].workspace_id, None);
         assert!(!windows[0].is_focused);
+    }
+
+    #[test]
+    fn window_backend_without_adapter_is_a_valid_state() {
+        let backend = WindowBackend { driver: None };
+        assert!(!backend.available());
+        assert!(backend.windows().is_empty());
+        assert_eq!(backend.backend_name(), "No window adapter");
+        assert!(backend.focus(1).is_err());
     }
 }
