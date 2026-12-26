@@ -909,7 +909,7 @@ impl TerminalDesktop {
         if !self.window_backend.available() {
             ui.label(
                 RichText::new(
-                    "Native apps are hosted by Terminal's own compositor. The desktop shell's window list and controls are still being connected.",
+                    "Terminal's compositor is not running yet. Launch a graphical app to start it.",
                 )
                 .color(MUTED),
             );
@@ -964,10 +964,27 @@ impl TerminalDesktop {
                             if let Err(error) = self.window_backend.toggle_fullscreen(window.id) {
                                 self.discovery_errors.push(error);
                             }
+                            self.window_backend.refresh_now();
                         }
-                        if ui.small_button("Focus").clicked() {
-                            if let Err(error) = self.window_backend.focus(window.id) {
-                                self.discovery_errors.push(error);
+                        if window.minimized {
+                            if ui.small_button("Restore").clicked() {
+                                if let Err(error) = self.window_backend.restore(window.id) {
+                                    self.discovery_errors.push(error);
+                                }
+                                self.window_backend.refresh_now();
+                            }
+                        } else {
+                            if ui.small_button("Minimize").clicked() {
+                                if let Err(error) = self.window_backend.minimize(window.id) {
+                                    self.discovery_errors.push(error);
+                                }
+                                self.window_backend.refresh_now();
+                            }
+                            if ui.small_button("Focus").clicked() {
+                                if let Err(error) = self.window_backend.focus(window.id) {
+                                    self.discovery_errors.push(error);
+                                }
+                                self.window_backend.refresh_now();
                             }
                         }
                         ui.menu_button("Move to", |ui| {
@@ -978,6 +995,7 @@ impl TerminalDesktop {
                                     {
                                         self.discovery_errors.push(error);
                                     }
+                                    self.window_backend.refresh_now();
                                     ui.close();
                                 }
                             }
@@ -990,7 +1008,7 @@ impl TerminalDesktop {
                 ui.separator();
             }
             ui.label(
-                RichText::new("These are native system windows. The current adapter is temporary; Terminal Desktop will own window management in its standalone environment.")
+                RichText::new("These are native Wayland windows owned and managed by Terminal's compositor.")
                     .size(10.0)
                     .color(MUTED),
             );
@@ -1294,6 +1312,12 @@ impl eframe::App for TerminalDesktop {
             };
         } else if next_workspace {
             self.active_workspace = self.active_workspace % self.workspace_count + 1;
+        }
+        if previous_workspace || next_workspace {
+            if let Err(error) = self.window_backend.set_workspace(self.active_workspace) {
+                self.discovery_errors.push(error);
+            }
+            self.window_backend.refresh_now();
         }
         let open_launcher =
             ctx.input(|input| input.key_pressed(egui::Key::Space) && input.modifiers.ctrl);
