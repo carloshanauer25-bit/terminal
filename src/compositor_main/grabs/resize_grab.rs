@@ -331,6 +331,7 @@ pub fn handle_commit(
                 (new_x, new_y).into()
             })
             .unwrap_or_default()
+            .into()
     });
 
     if let Some(x) = new_location.x {
