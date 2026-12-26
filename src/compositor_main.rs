@@ -152,7 +152,9 @@ impl XdgShellHandler for Compositor {
         self.focused_window = Some(id);
         if let (Some(keyboard), Some(surface)) = (
             self.seat.get_keyboard(),
-            self.windows.get(&id).and_then(|managed| managed.window.toplevel())
+            self.windows
+                .get(&id)
+                .and_then(|managed| managed.window.toplevel())
                 .map(|toplevel| toplevel.wl_surface().clone()),
         ) {
             keyboard.set_focus(self, Some(surface), SERIAL_COUNTER.next_serial());
