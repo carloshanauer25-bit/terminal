@@ -1,95 +1,767 @@
-# terminal
+//! Application metadata, XDG discovery, favorites, and process lifecycle.
 
-A Rust terminal environment built around a terminal emulator, the `oursh` shell, and a customizable terminal-native desktop.
+use std::collections::{HashMap, HashSet};
+use std::fs::{self, OpenOptions};
+use std::io::Write;
+#[cfg(unix)]
+use std::os::unix::process::CommandExt;
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command};
 
-The goal is not to recreate a conventional graphical desktop environment inside a window. Terminal Desktop should make terminal computing more integrated, approachable, and customizable while keeping terminal applications at the center.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum AppCategory {
+    Development,
+    Game,
+    Graphics,
+    Network,
+    Office,
+    AudioVideo,
+    Education,
+    System,
+    Utility,
+    #[default]
+    Other,
+}
 
-## Project status
+impl AppCategory {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Development => "Development",
+            Self::Game => "Games",
+            Self::Graphics => "Graphics",
+            Self::Network => "Internet",
+            Self::Office => "Office",
+            Self::AudioVideo => "Audio & Video",
+            Self::Education => "Education",
+            Self::System => "System",
+            Self::Utility => "Utilities",
+            Self::Other => "Other",
+        }
+    }
 
-**Early development — experimental. Linux is the first target.**
+    fn from_desktop_categories(raw: &str) -> Self {
+        let categories = raw.split(';').collect::<HashSet<_>>();
+        for (names, category) in [
+            (&["Development", "IDE"][..], Self::Development),
+            (&["Game"][..], Self::Game),
+            (
+                &["Graphics", "Photography", "2DGraphics", "3DGraphics"][..],
+                Self::Graphics,
+            ),
+            (
+                &["Network", "WebBrowser", "Email", "Chat"][..],
+                Self::Network,
+            ),
+            (
+                &["Office", "WordProcessor", "Spreadsheet"][..],
+                Self::Office,
+            ),
+            (
+                &["AudioVideo", "Audio", "Video", "Player"][..],
+                Self::AudioVideo,
+            ),
+            (&["Education"][..], Self::Education),
+            (&["System", "Settings", "Monitor"][..], Self::System),
+            (
+                &["Utility", "TextEditor", "FileManager", "TerminalEmulator"][..],
+                Self::Utility,
+            ),
+        ] {
+            if names.iter().any(|name| categories.contains(*name)) {
+                return category;
+            }
+        }
+        Self::Other
+    }
+}
 
-Current foundations:
-- A reusable terminal model, VT parser, and PTY/session layer.
-- A native terminal frontend.
-- **oursh**, an interactive Rust shell with command completion, persistent history, built-ins, and basic pipelines/redirection.
-- An experimental Terminal Desktop host with workspaces, a searchable application launcher, XDG-installed app discovery, an internal window model, and a PTY-backed terminal view.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DiscoveredApp {
+    pub id: String,
+    pub name: String,
+    pub comment: String,
+    pub icon: Option<String>,
+    pub executable: String,
+    pub args: Vec<String>,
+    pub source: PathBuf,
+    pub category: AppCategory,
+    pub keywords: Vec<String>,
+    pub startup_wm_class: Option<String>,
+    pub dbus_activatable: bool,
+}
 
-The desktop prototype is intentionally incomplete. Its current host/UI framework is an implementation detail under evaluation, not the definition of the product.
+impl DiscoveredApp {
+    pub fn matches(&self, query: &str) -> bool {
+        let query = query.to_lowercase();
+        query.is_empty()
+            || self.name.to_lowercase().contains(&query)
+            || self.id.to_lowercase().contains(&query)
+            || self.comment.to_lowercase().contains(&query)
+            || self
+                .keywords
+                .iter()
+                .any(|word| word.to_lowercase().contains(&query))
+    }
+}
 
-## Product principles
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum AppStatus {
+    Ready,
+    Running,
+    Exited { code: Option<i32> },
+    Launched,
+    Failed(String),
+}
 
-1. **Terminal-native by default.** The desktop is a customizable TUI/dashboard, not a conventional DE with terminal-themed decoration.
-2. **Reuse great terminal applications.** For example, the file manager should host Yazi in a managed terminal session rather than reinventing a graphical file manager. Settings and environment management should be native TUIs.
-3. **Make it approachable.** Discoverable commands, a searchable launcher, sensible defaults, help, onboarding, and visual customization should make the environment easy to learn without requiring users to memorize everything.
-4. **GUI compatibility is a major feature, not the core identity.** Steam, games, browsers, and other graphical applications should be easy to launch and manage. Where technically feasible, provide deeper window integration; otherwise use a clear external-app experience. Do not pretend arbitrary native windows can be embedded in a terminal surface.
-5. **Agents are first-class tools.** Provide an integrated, permission-aware way to ask agents for help, run tasks, and interact with terminal tools.
-6. **Keep the system safe to experiment with.** During early development, Terminal Desktop runs as an ordinary application on the existing desktop. It must not replace the user's compositor, alter login sessions, or enable autostart.
+impl AppStatus {
+    pub fn label(&self) -> String {
+        match self {
+            Self::Ready => "READY".into(),
+            Self::Running => "RUNNING".into(),
+            Self::Exited { code: Some(0) } => "CLOSED".into(),
+            Self::Exited { code: Some(code) } => format!("EXITED ({code})"),
+            Self::Exited { code: None } => "EXITED".into(),
+            Self::Launched => "LAUNCHED".into(),
+            Self::Failed(message) => format!("FAILED: {message}"),
+        }
+    }
+}
 
-## Running the applications
+/// A launched GUI application and its process group.
+struct ManagedProcess {
+    app_id: String,
+    child: Option<Child>,
+    #[cfg(unix)]
+    process_group: Option<i32>,
+    exit_code: Option<Option<i32>>,
+    failure: Option<String>,
+}
 
-Build all binaries:
+#[derive(Default)]
+pub struct AppRegistry {
+    apps: Vec<DiscoveredApp>,
+    favorites: HashSet<String>,
+    statuses: HashMap<String, AppStatus>,
+    processes: Vec<ManagedProcess>,
+    favorites_path: Option<PathBuf>,
+}
 
-```sh
-cargo build --bins
-```
+impl AppRegistry {
+    pub fn new() -> Self {
+        let mut registry = Self {
+            favorites_path: config_directory().map(|path| path.join("favorites.txt")),
+            ..Self::default()
+        };
+        registry.load_favorites();
+        registry.refresh();
+        registry
+    }
 
-Run the standalone terminal:
+    pub fn apps(&self) -> &[DiscoveredApp] {
+        &self.apps
+    }
 
-```sh
-cargo run --bin terminal
-```
+    pub fn favorites(&self) -> impl Iterator<Item = &DiscoveredApp> {
+        self.apps
+            .iter()
+            .filter(|app| self.favorites.contains(&app.id))
+    }
 
-Run the shell:
+    pub fn is_favorite(&self, id: &str) -> bool {
+        self.favorites.contains(id)
+    }
 
-```sh
-cargo run --bin oursh
-```
+    pub fn set_favorite(&mut self, id: &str, favorite: bool) -> std::io::Result<()> {
+        if favorite {
+            self.favorites.insert(id.to_owned());
+        } else {
+            self.favorites.remove(id);
+        }
+        self.save_favorites()
+    }
 
-Run Terminal Desktop:
+    pub fn status(&self, id: &str) -> AppStatus {
+        if self.processes.iter().any(|process| process.app_id == id) {
+            AppStatus::Running
+        } else {
+            self.statuses.get(id).cloned().unwrap_or(AppStatus::Ready)
+        }
+    }
 
-```sh
-cargo run --bin terminal-desktop
-```
+    /// Resolve a native compositor window to an installed or launched app.
+    /// Process-group identity is preferred; desktop-entry identity is the fallback.
+    pub fn app_for_window(
+        &self,
+        process_group: Option<i32>,
+        compositor_app_id: &str,
+    ) -> Option<String> {
+        #[cfg(unix)]
+        if let Some(app_id) = process_group.and_then(|group| {
+            self.processes
+                .iter()
+                .find(|process| process.process_group == Some(group))
+                .map(|process| process.app_id.clone())
+        }) {
+            return Some(app_id);
+        }
 
-Terminal Desktop currently runs as an ordinary application window. The existing Niri adapter is only a development convenience and is not a product dependency. It does not replace the current compositor, change login sessions, install a compositor, or start automatically.
+        let compositor_app_id = compositor_app_id.trim();
+        if compositor_app_id.is_empty() {
+            return None;
+        }
+        self.apps
+            .iter()
+            .find(|app| {
+                app.startup_wm_class
+                    .as_deref()
+                    .is_some_and(|class| class.eq_ignore_ascii_case(compositor_app_id))
+                    || app
+                        .id
+                        .strip_suffix(".desktop")
+                        .unwrap_or(&app.id)
+                        .eq_ignore_ascii_case(compositor_app_id)
+                    || Path::new(&app.executable)
+                        .file_name()
+                        .and_then(|name| name.to_str())
+                        .is_some_and(|name| name.eq_ignore_ascii_case(compositor_app_id))
+            })
+            .map(|app| app.id.clone())
+    }
 
-## oursh
+    pub fn refresh(&mut self) {
+        self.apps = discover();
+        self.poll_processes();
+    }
 
-oursh currently supports `cd`, `pwd`, `clear`, `export`, `help`, and `exit`, plus launching external programs. Tab completes built-in commands, executables found on `PATH`, and file paths; previous commands can be suggested from history. When a command is missing, oursh may suggest a close match and asks before executing it. It never silently rewrites an unknown command. Basic external-command pipelines (`|`), input/output redirection (`<`, `>`, `>>`, `2>`), command sequencing (`;`), and common DEC mouse tracking modes with SGR mouse reports, DEC focus reporting, and mouse-wheel scrollback navigation are supported. Built-ins still run standalone and cannot yet be pipeline stages or redirection targets. It is an early shell, not yet a drop-in replacement for Bash or Zsh; command substitution, scripting, and job control remain future work.
+    pub fn launch(&mut self, id: &str) -> Result<(), String> {
+        let Some(app) = self.apps.iter().find(|app| app.id == id) else {
+            return Err(format!("Application '{id}' is no longer installed"));
+        };
+        if app.dbus_activatable {
+            return self.launch_dbus(id);
+        }
+        let executable = app.executable.clone();
+        let args = app.args.clone();
+        self.launch_command(id, &executable, &args)
+    }
 
-## Desktop direction
+    /// Activate an application using the freedesktop.org D-Bus desktop-entry
+    /// contract. This intentionally does not pretend the short-lived gdbus
+    /// client is the application's lifetime; until a window is observed, the
+    /// status remains LAUNCHED rather than RUNNING.
+    fn launch_dbus(&mut self, id: &str) -> Result<(), String> {
+        let bus_name = id
+            .strip_suffix(".desktop")
+            .unwrap_or(id);
+        if !valid_dbus_name(bus_name) {
+            return Err(format!("'{id}' is not a valid D-Bus application ID"));
+        }
+        let object_path = dbus_object_path(bus_name);
+        let output = Command::new("gdbus")
+            .args(["call", "--session", "--dest", bus_name, "--object-path"])
+            .arg(&object_path)
+            .args(["--method", "org.freedesktop.Application.Activate", "{}"])
+            .output()
+            .map_err(|error| format!("Could not run gdbus for '{id}': {error}"))?;
+        if !output.status.success() {
+            return Err(format!(
+                "D-Bus activation for '{id}' failed: {}",
+                String::from_utf8_lossy(&output.stderr).trim()
+            ));
+        }
+        self.statuses.insert(id.to_owned(), AppStatus::Launched);
+        Ok(())
+    }
 
-The intended experience is a terminal-native workspace inspired by projects such as TUIOS: monospaced text, box-drawing borders, keyboard-first navigation, configurable layouts and palettes, and an uncluttered dashboard that can remain empty when no applications are open. Apps and terminal sessions should occupy the foreground; optional widgets and panels must remain configurable and secondary.
+    /// Launch a first-party or built-in external command through the same
+    /// supervisor used for discovered desktop applications.
+    pub fn launch_command(
+        &mut self,
+        id: &str,
+        executable: &str,
+        args: &[String],
+    ) -> Result<(), String> {
+        let mut command = Command::new(executable);
+        command.args(args);
+        // Give each GUI launch its own process group. Many Linux GUI launchers
+        // spawn the real application process and then exit; tracking the group
+        // avoids immediately reporting those applications as closed.
+        #[cfg(unix)]
+        command.process_group(0);
 
-Applications should be registered through a common application model and launched according to their capabilities:
-- **Embedded TUI apps:** run existing tools such as Yazi in managed PTY sessions inside desktop windows or panes.
-- **Native Terminal Desktop tools:** purpose-built TUIs for settings, app discovery, workspace management, and agent interaction.
-- **External GUI apps and games:** launch and supervise applications such as Steam using Linux desktop integration. Deeper window management/embedding is a separate platform capability and must be validated rather than assumed.
+        match command.spawn() {
+            Ok(child) => {
+                self.processes.push(ManagedProcess {
+                    app_id: id.to_owned(),
+                    child: Some(child),
+                    #[cfg(unix)]
+                    process_group: Some(pid as i32),
+                    exit_code: None,
+                    failure: None,
+                });
+                self.statuses.insert(id.to_owned(), AppStatus::Running);
+                Ok(())
+            }
+            Err(error) => {
+                let message = error.to_string();
+                self.statuses
+                    .insert(id.to_owned(), AppStatus::Failed(message.clone()));
+                Err(message)
+            }
+        }
+    }
 
-The current prototype opens PTY-backed terminal sessions inside the host surface. Files launches Yazi in a managed PTY when Yazi is installed. The application registry discovers installed Linux applications from XDG `.desktop` entries in user/system application directories, including Flatpak export directories. It records categories, keywords and icon metadata, supports category filtering, in-page search, persistent favorites, and tracks child-process running/exit/failure status while keeping common forked GUI launchers alive in its process-group view after the initial launcher exits. Favorites are saved in the XDG config directory. The launcher refreshes on open and supports manual refresh; discovered apps are launched from parsed desktop-entry commands without invoking a shell. Steam can also be launched as an external GUI process through the same process-group supervisor. External windows are currently observed through an optional development adapter; the desktop UI does not require a particular compositor backend, and this adapter is not the intended product window manager. The future Terminal environment must own its own lightweight window-management layer rather than depend on Niri. An in-page prototype Settings view currently exposes workspace-count controls and shortcut reference; a native Settings TUI and browser are not yet implemented. Terminal selection, clipboard, mouse input, broader VT coverage, and real-machine testing remain incomplete.
+    pub fn poll_processes(&mut self) {
+        let mut finished: Vec<(usize, String, ExitCode)> = Vec::new();
+        for (index, process) in self.processes.iter_mut().enumerate() {
+            if let Some(child) = process.child.as_mut() {
+                match child.try_wait() {
+                    Ok(Some(status)) => {
+                        process.exit_code = Some(status.code());
+                        process.child = None;
+                    }
+                    Ok(None) => {}
+                    Err(error) => {
+                        process.failure = Some(error.to_string());
+                        process.child = None;
+                    }
+                }
+            }
 
-See [the architecture notes](docs/ARCHITECTURE.md) for the implementation boundaries and staged plan.
+            #[cfg(unix)]
+            let still_running = process.process_group.is_some_and(process_group_exists);
+            #[cfg(not(unix))]
+            let still_running = process.child.is_some();
 
-### Reusing an established terminal core
+            if !still_running {
+                let result = if let Some(message) = process.failure.take() {
+                    ExitCode::Error(message)
+                } else {
+                    ExitCode::Exited(process.exit_code.flatten())
+                };
+                finished.push((index, process.app_id.clone(), result));
+            }
+        }
 
-A small adapter for [Rio-VT](https://github.com/raphamorim/rio/tree/v0.5.32/rio-vt) is included and covered by smoke tests. Rio-VT provides a mature VT state machine, grid, scrollback, selection, search, and graphics-protocol handling without imposing its renderer. The adapter is currently an evaluation/migration path; the app still uses the original screen/parser until the Rio-VT renderer bridge is complete and verified. See [third-party notices](THIRD_PARTY_NOTICES.md).
+        for (index, app_id, code) in finished.into_iter().rev() {
+            self.processes.remove(index);
+            match code {
+                ExitCode::Exited(code) => {
+                    self.statuses.insert(app_id, AppStatus::Exited { code });
+                }
+                ExitCode::Error(message) => {
+                    self.statuses.insert(app_id, AppStatus::Failed(message));
+                }
+            }
+        }
+    }
 
-## Development
+    fn load_favorites(&mut self) {
+        let Some(path) = &self.favorites_path else {
+            return;
+        };
+        if let Ok(contents) = fs::read_to_string(path) {
+            self.favorites = contents
+                .lines()
+                .map(str::trim)
+                .filter(|id| !id.is_empty())
+                .map(str::to_owned)
+                .collect();
+        }
+    }
 
-Requirements:
-- Rust stable (edition 2024)
-- A graphics environment supported by wgpu
-- A system monospace font for the standalone terminal frontend
-- Linux development packages required by winit/eframe (Wayland/X11 and graphics backend dependencies)
+    fn save_favorites(&self) -> std::io::Result<()> {
+        let Some(path) = &self.favorites_path else {
+            return Ok(());
+        };
+        let Some(parent) = path.parent() else {
+            return Ok(());
+        };
+        fs::create_dir_all(parent)?;
+        let mut favorites = self.favorites.iter().collect::<Vec<_>>();
+        favorites.sort();
+        let mut file = OpenOptions::new()
+            .create(true)
+            .truncate(true)
+            .write(true)
+            .open(path)?;
+        for id in favorites {
+            writeln!(file, "{id}")?;
+        }
+        Ok(())
+    }
+}
 
-Run checks:
+#[cfg(unix)]
+fn process_group_exists(process_group: i32) -> bool {
+    // A process group remains observable after its original launcher exits,
+    // as long as a child GUI process is still alive.
+    let result = unsafe { libc::kill(-process_group, 0) };
+    result == 0 || std::io::Error::last_os_error().raw_os_error() == Some(libc::EPERM)
+}
 
-```sh
-cargo fmt --all -- --check
-cargo check --all-targets
-cargo test --all-targets
-```
+enum ExitCode {
+    Exited(Option<i32>),
+    Error(String),
+}
 
-## License
+fn config_directory() -> Option<PathBuf> {
+    if let Some(config) = std::env::var_os("XDG_CONFIG_HOME") {
+        return Some(PathBuf::from(config).join("terminal-desktop"));
+    }
+    std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".config/terminal-desktop"))
+}
 
-MIT. See [LICENSE](LICENSE).
+/// Discover visible XDG application entries. Earlier data directories win.
+pub fn discover() -> Vec<DiscoveredApp> {
+    let mut directories = data_directories()
+        .into_iter()
+        .map(|directory| directory.join("applications"))
+        .collect::<Vec<_>>();
+    if let Some(home) = std::env::var_os("HOME") {
+        directories
+            .push(PathBuf::from(home).join(".local/share/flatpak/exports/share/applications"));
+    }
+    directories.push(PathBuf::from("/var/lib/flatpak/exports/share/applications"));
+
+    let desktops = std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default();
+    let desktops = desktops
+        .split(':')
+        .filter(|s| !s.is_empty())
+        .collect::<Vec<_>>();
+    let mut seen = HashSet::new();
+    let mut apps = Vec::new();
+
+    for directory in directories {
+        let mut files = Vec::new();
+        collect_desktop_files(&directory, &mut files);
+        files.sort();
+        for path in files {
+            let relative = path.strip_prefix(&directory).unwrap_or(&path);
+            let id = relative.to_string_lossy().replace('/', "-");
+            if !seen.insert(id.clone()) {
+                continue;
+            }
+            if let Some(app) = parse_entry(&path, id, &desktops) {
+                apps.push(app);
+            }
+        }
+    }
+    apps.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+    apps
+}
+
+fn data_directories() -> Vec<PathBuf> {
+    let home = std::env::var_os("XDG_DATA_HOME")
+        .map(PathBuf::from)
+        .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/share")))
+        .unwrap_or_else(|| PathBuf::from(".local/share"));
+    let system =
+        std::env::var("XDG_DATA_DIRS").unwrap_or_else(|_| "/usr/local/share:/usr/share".into());
+    let mut result = vec![home];
+    result.extend(std::env::split_paths(&system));
+    result
+}
+
+fn collect_desktop_files(directory: &Path, output: &mut Vec<PathBuf>) {
+    let Ok(entries) = fs::read_dir(directory) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if entry.file_type().is_ok_and(|kind| kind.is_dir()) {
+            collect_desktop_files(&path, output);
+        } else if path
+            .extension()
+            .is_some_and(|extension| extension == "desktop")
+        {
+            output.push(path);
+        }
+    }
+}
+
+fn parse_entry(path: &Path, id: String, desktops: &[&str]) -> Option<DiscoveredApp> {
+    let content = fs::read_to_string(path).ok()?;
+    let mut in_entry = false;
+    let mut values = HashMap::new();
+    for raw in content.lines() {
+        let line = raw.trim();
+        if line.starts_with('[') && line.ends_with(']') {
+            in_entry = line == "[Desktop Entry]";
+            continue;
+        }
+        if !in_entry || line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        if let Some((key, value)) = line.split_once('=') {
+            values.insert(key.trim().to_owned(), value.trim().to_owned());
+        }
+    }
+
+    if values
+        .get("Type")
+        .is_some_and(|value| value != "Application")
+        || values.get("Hidden").is_some_and(|value| value == "true")
+        || values.get("NoDisplay").is_some_and(|value| value == "true")
+        || values.get("Terminal").is_some_and(|value| value == "true")
+    {
+        return None;
+    }
+    let only_show = values
+        .get("OnlyShowIn")
+        .map(|v| v.split(';').filter(|s| !s.is_empty()).collect::<Vec<_>>());
+    if only_show.as_ref().is_some_and(|allowed| {
+        !desktops.is_empty() && !desktops.iter().any(|d| allowed.contains(d))
+    }) {
+        return None;
+    }
+    if values.get("NotShowIn").is_some_and(|hidden| {
+        desktops
+            .iter()
+            .any(|d| hidden.split(';').any(|item| item == *d))
+    }) {
+        return None;
+    }
+
+    let name = values.get("Name")?.clone();
+    let dbus_activatable = values
+        .get("DBusActivatable")
+        .is_some_and(|value| value.eq_ignore_ascii_case("true"))
+        && valid_dbus_name(id.strip_suffix(".desktop").unwrap_or(&id));
+    let (executable, argv) = if dbus_activatable {
+        // Per the Desktop Entry Specification, Exec is ignored for
+        // DBusActivatable applications and may be omitted entirely.
+        (String::new(), Vec::new())
+    } else {
+        let mut argv = parse_exec(values.get("Exec")?, &name, path)?;
+        if argv.is_empty() {
+            return None;
+        }
+        let executable = argv.remove(0);
+        if values
+            .get("TryExec")
+            .is_some_and(|try_exec| !program_exists(try_exec))
+            || !program_exists(&executable)
+        {
+            return None;
+        }
+        (executable, argv)
+    };
+
+    let category = AppCategory::from_desktop_categories(
+        values
+            .get("Categories")
+            .map(String::as_str)
+            .unwrap_or_default(),
+    );
+    let keywords = values
+        .get("Keywords")
+        .map(|value| {
+            value
+                .split(';')
+                .filter(|word| !word.is_empty())
+                .map(str::to_owned)
+                .collect()
+        })
+        .unwrap_or_default();
+    Some(DiscoveredApp {
+        id,
+        name,
+        comment: values.get("Comment").cloned().unwrap_or_default(),
+        icon: values.get("Icon").cloned(),
+        executable,
+        args: argv,
+        source: path.to_path_buf(),
+        category,
+        keywords,
+        startup_wm_class: values.get("StartupWMClass").cloned(),
+        dbus_activatable,
+    })
+}
+
+fn valid_dbus_name(name: &str) -> bool {
+    if !name.contains('.') || name.starts_with('.') || name.ends_with('.') {
+        return false;
+    }
+    name.split('.').all(|element| {
+        !element.is_empty()
+            && !element.starts_with(|ch: char| ch.is_ascii_digit())
+            && element
+                .chars()
+                .all(|ch| ch.is_ascii_alphanumeric() || ch == '_' || ch == '-')
+    })
+}
+
+fn dbus_object_path(bus_name: &str) -> String {
+    format!("/{}", bus_name.replace('.', "/").replace('-', "_"))
+}
+
+fn program_exists(program: &str) -> bool {
+    let path = Path::new(program);
+    if path.components().count() > 1 {
+        return path.is_file();
+    }
+    std::env::var_os("PATH").is_some_and(|paths| {
+        std::env::split_paths(&paths).any(|directory| directory.join(program).is_file())
+    })
+}
+
+fn parse_exec(raw: &str, name: &str, desktop_file: &Path) -> Option<Vec<String>> {
+    let tokens = shell_words(raw)?;
+    let mut result = Vec::new();
+    for token in tokens {
+        let mut expanded = String::new();
+        let mut chars = token.chars();
+        while let Some(ch) = chars.next() {
+            if ch != '%' {
+                expanded.push(ch);
+                continue;
+            }
+            match chars.next()? {
+                '%' => expanded.push('%'),
+                'c' => expanded.push_str(name),
+                'k' => expanded.push_str(&desktop_file.to_string_lossy()),
+                'f' | 'F' | 'u' | 'U' | 'i' | 'd' | 'D' | 'n' | 'N' | 'v' | 'm' => {}
+                _ => return None,
+            }
+        }
+        if !expanded.is_empty() {
+            result.push(expanded);
+        }
+    }
+    Some(result)
+}
+
+fn shell_words(input: &str) -> Option<Vec<String>> {
+    let mut words = Vec::new();
+    let mut current = String::new();
+    let mut quote = None;
+    let mut escaped = false;
+    let mut started = false;
+    for ch in input.chars() {
+        if escaped {
+            current.push(ch);
+            escaped = false;
+            started = true;
+            continue;
+        }
+        match (quote, ch) {
+            (Some('"'), '\\') => escaped = true,
+            (Some(q), c) if c == q => quote = None,
+            (None, '"' | '\'') => {
+                quote = Some(ch);
+                started = true;
+            }
+            (None, '\\') => escaped = true,
+            (None, c) if c.is_whitespace() => {
+                if started {
+                    words.push(std::mem::take(&mut current));
+                    started = false;
+                }
+            }
+            (_, c) => {
+                current.push(c);
+                started = true;
+            }
+        }
+    }
+    if escaped || quote.is_some() {
+        return None;
+    }
+    if started {
+        words.push(current);
+    }
+    Some(words)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn native_window_can_match_desktop_entry_startup_class() {
+        let app = DiscoveredApp {
+            id: "org.mozilla.firefox.desktop".into(),
+            name: "Firefox".into(),
+            comment: String::new(),
+            icon: None,
+            executable: "/usr/bin/firefox".into(),
+            args: Vec::new(),
+            source: PathBuf::from("/usr/share/applications/org.mozilla.firefox.desktop"),
+            category: AppCategory::Network,
+            keywords: Vec::new(),
+            startup_wm_class: Some("firefox".into()),
+            dbus_activatable: false,
+        };
+        let registry = AppRegistry {
+            apps: vec![app],
+            ..AppRegistry::default()
+        };
+
+        assert_eq!(
+            registry.app_for_window(None, "firefox"),
+            Some("org.mozilla.firefox.desktop".into())
+        );
+    }
+
+    #[test]
+    fn dbus_application_id_maps_to_spec_object_path() {
+        assert!(valid_dbus_name("org.example.My-App"));
+        assert_eq!(dbus_object_path("org.example.My-App"), "/org/example/My_App");
+        assert!(!valid_dbus_name("not-a-dbus-name"));
+        assert!(!valid_dbus_name("org.7zip.Archiver"));
+    }
+
+    #[test]
+    fn desktop_categories_map_to_useful_groups() {
+        assert_eq!(
+            AppCategory::from_desktop_categories("Game;"),
+            AppCategory::Game
+        );
+        assert_eq!(
+            AppCategory::from_desktop_categories("Network;WebBrowser;"),
+            AppCategory::Network
+        );
+        assert_eq!(
+            AppCategory::from_desktop_categories("Unknown;"),
+            AppCategory::Other
+        );
+    }
+
+    #[test]
+    fn exec_parser_preserves_quoted_arguments_and_expands_name() {
+        let args = parse_exec(
+            "my-browser --profile \"Work Profile\" --name %c %%",
+            "Browser",
+            Path::new("/tmp/app.desktop"),
+        )
+        .unwrap();
+        assert_eq!(
+            args,
+            [
+                "my-browser",
+                "--profile",
+                "Work Profile",
+                "--name",
+                "Browser",
+                "%"
+            ]
+        );
+    }
+
+    #[test]
+    fn exec_parser_drops_file_placeholders_without_shelling_out() {
+        let args = parse_exec(
+            "viewer %f --title %c",
+            "Image Viewer",
+            Path::new("/tmp/viewer.desktop"),
+        )
+        .unwrap();
+        assert_eq!(args, ["viewer", "--title", "Image Viewer"]);
+    }
+
+    #[test]
+    fn malformed_quotes_are_rejected() {
+        assert!(parse_exec("app \"unfinished", "App", Path::new("/tmp/app.desktop")).is_none());
+    }
+}
