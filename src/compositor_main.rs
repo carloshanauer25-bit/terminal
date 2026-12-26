@@ -818,6 +818,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let mut clients = Vec::new();
     let mut calloop: EventLoop<'static, Compositor> = EventLoop::try_new()?;
     let calloop_handle = calloop.handle();
+    let xwm_handle = calloop_handle.clone();
     let (xwayland, xwayland_client) = XWayland::spawn(
         &display_handle,
         None,
@@ -831,7 +832,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         XWaylandEvent::Ready {
             x11_socket,
             display_number,
-        } => match X11Wm::start_wm(calloop_handle.clone(), x11_socket, xwayland_client.clone()) {
+        } => match X11Wm::start_wm(xwm_handle.clone(), x11_socket, xwayland_client.clone()) {
             Ok(wm) => {
                 compositor.xwm = Some(wm);
                 compositor.xdisplay = Some(display_number);
