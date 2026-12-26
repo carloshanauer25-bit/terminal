@@ -617,6 +617,31 @@ mod tests {
     use super::*;
 
     #[test]
+    fn native_window_can_match_desktop_entry_startup_class() {
+        let app = DiscoveredApp {
+            id: "org.mozilla.firefox.desktop".into(),
+            name: "Firefox".into(),
+            comment: String::new(),
+            icon: None,
+            executable: "/usr/bin/firefox".into(),
+            args: Vec::new(),
+            source: PathBuf::from("/usr/share/applications/org.mozilla.firefox.desktop"),
+            category: AppCategory::Network,
+            keywords: Vec::new(),
+            startup_wm_class: Some("firefox".into()),
+        };
+        let registry = AppRegistry {
+            apps: vec![app],
+            ..AppRegistry::default()
+        };
+
+        assert_eq!(
+            registry.app_for_window(None, "firefox"),
+            Some("org.mozilla.firefox.desktop".into())
+        );
+    }
+
+    #[test]
     fn desktop_categories_map_to_useful_groups() {
         assert_eq!(
             AppCategory::from_desktop_categories("Game;"),
