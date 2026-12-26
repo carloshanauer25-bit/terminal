@@ -725,6 +725,7 @@ smithay::delegate_compositor!(Compositor);
 smithay::delegate_shm!(Compositor);
 smithay::delegate_seat!(Compositor);
 smithay::delegate_data_device!(Compositor);
+smithay::delegate_xwayland_shell!(Compositor);
 
 fn main() -> Result<(), Box<dyn Error>> {
     let initial_command: Vec<_> = std::env::args_os().skip(1).collect();
