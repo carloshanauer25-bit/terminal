@@ -98,6 +98,7 @@ struct ManagedWindow {
     workspace: u32,
     location: Point<i32, Logical>,
     minimized: bool,
+    fullscreen: bool,
 }
 
 #[derive(Default)]
@@ -138,6 +139,7 @@ impl XdgShellHandler for Compositor {
             workspace: self.active_workspace,
             location: (offset, offset).into(),
             minimized: false,
+            fullscreen: false,
         });
         self.focused_window = Some(id);
     }
@@ -536,7 +538,7 @@ fn handle_window_command(
                 }).unwrap_or_default();
                 serde_json::json!({
                     "id": id, "title": title, "app_id": app_id,
-                    "workspace": managed.workspace, "minimized": managed.minimized,
+                    "workspace": managed.workspace, "minimized": managed.minimized, "fullscreen": managed.fullscreen,
                     "focused": state.focused_window == Some(*id),
                     "x": managed.location.x, "y": managed.location.y,
                 })
@@ -598,6 +600,23 @@ fn handle_window_command(
             };
             if !minimized && workspace == state.active_workspace { state.space.map_element(window, (x, y), false); }
             Ok(serde_json::json!({ "id": id, "x": x, "y": y }))
+        }
+        "fullscreen" => {
+            let id = id.ok_or_else(|| "fullscreen requires a window id".to_owned())?;
+            let window = state.windows.get(&id).ok_or_else(|| format!("unknown window {id}"))?.window.clone();
+            let managed = state.windows.get_mut(&id).expect("validated window");
+            managed.fullscreen = !managed.fullscreen;
+            let fullscreen = managed.fullscreen;
+            let toplevel = window.toplevel().ok_or_else(|| "window has no Wayland toplevel".to_owned())?;
+            toplevel.with_pending_state(|pending| {
+                if fullscreen {
+                    pending.states.set(xdg_toplevel::State::Fullscreen);
+                } else {
+                    pending.states.unset(xdg_toplevel::State::Fullscreen);
+                }
+            });
+            toplevel.send_configure();
+            Ok(serde_json::json!({ "id": id, "fullscreen": fullscreen }))
         }
         "resize" => {
             let id = id.ok_or_else(|| "resize requires a window id".to_owned())?;
