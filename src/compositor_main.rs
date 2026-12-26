@@ -4,14 +4,22 @@
 //! this compositor's outer development window; child GUI applications connect
 //! to the private socket created here and are rendered as Wayland surfaces.
 
-use std::{error::Error, process::{Child, Command}, sync::Arc, time::Instant};
+use std::{
+    error::Error,
+    process::{Child, Command},
+    sync::Arc,
+    time::Instant,
+};
 
 use smithay::{
     backend::{
         input::{InputEvent, InputTime, KeyboardKeyEvent},
         renderer::{
             Color32F, Frame, Renderer,
-            element::{Kind, surface::{WaylandSurfaceRenderElement, render_elements_from_surface_tree}},
+            element::{
+                Kind,
+                surface::{WaylandSurfaceRenderElement, render_elements_from_surface_tree},
+            },
             gles::GlesRenderer,
             utils::{draw_render_elements, on_commit_buffer_handler},
         },
@@ -23,18 +31,27 @@ use smithay::{
         wayland_server::{
             Client, Display, ListeningSocket,
             backend::{ClientData, ClientId, DisconnectReason},
-            protocol::{wl_buffer, wl_seat, wl_surface::{self, WlSurface}},
+            protocol::{
+                wl_buffer, wl_seat,
+                wl_surface::{self, WlSurface},
+            },
         },
+        winit::event_loop::pump_events::PumpStatus,
     },
     utils::{Rectangle, Serial, Transform},
     wayland::{
         buffer::BufferHandler,
         compositor::{
-            CompositorClientState, CompositorHandler, CompositorState, SurfaceAttributes, TraversalAction,
-            with_surface_tree_downward,
+            CompositorClientState, CompositorHandler, CompositorState, SurfaceAttributes,
+            TraversalAction, with_surface_tree_downward,
         },
-        selection::{SelectionHandler, data_device::{DataDeviceHandler, DataDeviceState, WaylandDndGrabHandler}},
-        shell::xdg::{PopupSurface, PositionerState, ToplevelSurface, XdgShellHandler, XdgShellState},
+        selection::{
+            SelectionHandler,
+            data_device::{DataDeviceHandler, DataDeviceState, WaylandDndGrabHandler},
+        },
+        shell::xdg::{
+            PopupSurface, PositionerState, ToplevelSurface, XdgShellHandler, XdgShellState,
+        },
         shm::{ShmHandler, ShmState},
     },
 };
@@ -55,6 +72,7 @@ struct ClientState {
 
 impl ClientData for ClientState {
     fn initialized(&self, _client_id: ClientId) {}
+
     fn disconnected(&self, _client_id: ClientId, _reason: DisconnectReason) {}
 }
 
@@ -63,44 +81,82 @@ impl BufferHandler for Compositor {
 }
 
 impl XdgShellHandler for Compositor {
-    fn xdg_shell_state(&mut self) -> &mut XdgShellState { &mut self.xdg_shell_state }
+    fn xdg_shell_state(&mut self) -> &mut XdgShellState {
+        &mut self.xdg_shell_state
+    }
 
     fn new_toplevel(&mut self, surface: ToplevelSurface) {
-        surface.with_pending_state(|state| { state.states.set(xdg_toplevel::State::Activated); });
+        surface.with_pending_state(|state| {
+            state.states.set(xdg_toplevel::State::Activated);
+        });
         surface.send_configure();
     }
 
     fn new_popup(&mut self, _surface: PopupSurface, _positioner: PositionerState) {}
+
     fn grab(&mut self, _surface: PopupSurface, _seat: wl_seat::WlSeat, _serial: Serial) {}
-    fn reposition_request(&mut self, _surface: PopupSurface, _positioner: PositionerState, _token: u32) {}
+
+    fn reposition_request(
+        &mut self,
+        _surface: PopupSurface,
+        _positioner: PositionerState,
+        _token: u32,
+    ) {
+    }
 }
 
-impl SelectionHandler for Compositor { type SelectionUserData = (); }
+impl SelectionHandler for Compositor {
+    type SelectionUserData = ();
+}
 
 impl DataDeviceHandler for Compositor {
-    fn data_device_state(&mut self) -> &mut DataDeviceState { &mut self.data_device_state }
+    fn data_device_state(&mut self) -> &mut DataDeviceState {
+        &mut self.data_device_state
+    }
 }
+
 impl WaylandDndGrabHandler for Compositor {}
 
 impl CompositorHandler for Compositor {
-    fn compositor_state(&mut self) -> &mut CompositorState { &mut self.compositor_state }
-    fn client_compositor_state<'a>(&self, client: &'a Client) -> &'a CompositorClientState {
-        &client.get_data::<ClientState>().expect("client state").compositor_state
+    fn compositor_state(&mut self) -> &mut CompositorState {
+        &mut self.compositor_state
     }
-    fn commit(&mut self, surface: &WlSurface) { on_commit_buffer_handler::<Self>(surface); }
+
+    fn client_compositor_state<'a>(&self, client: &'a Client) -> &'a CompositorClientState {
+        &client
+            .get_data::<ClientState>()
+            .expect("client state")
+            .compositor_state
+    }
+
+    fn commit(&mut self, surface: &WlSurface) {
+        on_commit_buffer_handler::<Self>(surface);
+    }
 }
 
 impl ShmHandler for Compositor {
-    fn shm_state(&self) -> &ShmState { &self.shm_state }
+    fn shm_state(&self) -> &ShmState {
+        &self.shm_state
+    }
 }
 
 impl SeatHandler for Compositor {
     type KeyboardFocus = WlSurface;
     type PointerFocus = WlSurface;
     type TouchFocus = WlSurface;
-    fn seat_state(&mut self) -> &mut SeatState<Self> { &mut self.seat_state }
+
+    fn seat_state(&mut self) -> &mut SeatState<Self> {
+        &mut self.seat_state
+    }
+
     fn focus_changed(&mut self, _seat: &Seat<Self>, _focused: Option<&WlSurface>) {}
-    fn cursor_image(&mut self, _seat: &Seat<Self>, _image: smithay::input::pointer::CursorImageStatus) {}
+
+    fn cursor_image(
+        &mut self,
+        _seat: &Seat<Self>,
+        _image: smithay::input::pointer::CursorImageStatus,
+    ) {
+    }
 }
 
 smithay::delegate_dispatch2!(Compositor);
@@ -130,10 +186,16 @@ fn main() -> Result<(), Box<dyn Error>> {
 
     let keyboard = state.seat.add_keyboard(Default::default(), 200, 200)?;
     let listener = ListeningSocket::bind("terminal-wayland")?;
-    let socket_name = std::ffi::OsString::from("terminal-wayland");
+    let socket_name = listener
+        .socket_name()
+        .expect("a named Wayland socket was requested")
+        .to_os_string();
+
     // This process is the compositor boundary: children inherit our socket,
     // never the host session's WAYLAND_DISPLAY.
-    unsafe { std::env::set_var("WAYLAND_DISPLAY", &socket_name); }
+    unsafe {
+        std::env::set_var("WAYLAND_DISPLAY", &socket_name);
+    }
 
     let (mut backend, mut winit) = winit::init::<GlesRenderer>()?;
     let mut clients = Vec::new();
@@ -142,7 +204,7 @@ fn main() -> Result<(), Box<dyn Error>> {
 
     loop {
         let mut close_requested = false;
-        winit.dispatch_new_events(|event| match event {
+        let status = winit.dispatch_new_events(|event| match event {
             WinitEvent::CloseRequested => close_requested = true,
             WinitEvent::Input(InputEvent::Keyboard { event }) => {
                 keyboard.input::<(), _>(
@@ -161,34 +223,57 @@ fn main() -> Result<(), Box<dyn Error>> {
             }
             _ => {}
         });
-        if close_requested { break; }
+        if close_requested || matches!(status, PumpStatus::Exit(_)) {
+            break;
+        }
 
         let size = backend.window_size();
         let damage = Rectangle::from_size(size);
         {
             let (renderer, mut framebuffer) = backend.bind()?;
-            let elements = state.xdg_shell_state.toplevel_surfaces().iter()
-                .flat_map(|surface| render_elements_from_surface_tree(
-                    renderer, surface.wl_surface(), (0, 0), 1.0, 1.0, Kind::Unspecified,
-                ))
+            let elements = state
+                .xdg_shell_state
+                .toplevel_surfaces()
+                .iter()
+                .flat_map(|surface| {
+                    render_elements_from_surface_tree(
+                        renderer,
+                        surface.wl_surface(),
+                        (0, 0),
+                        1.0,
+                        1.0,
+                        Kind::Unspecified,
+                    )
+                })
                 .collect::<Vec<WaylandSurfaceRenderElement<GlesRenderer>>>();
+
             let mut frame = renderer.render(&mut framebuffer, size, Transform::Flipped180)?;
             frame.clear(Color32F::new(0.055, 0.065, 0.085, 1.0), &[damage])?;
             draw_render_elements(&mut frame, 1.0, &elements, &[damage])?;
             frame.finish()?;
 
             for surface in state.xdg_shell_state.toplevel_surfaces() {
-                send_frame_callbacks(surface.wl_surface(), start_time.elapsed().as_millis() as u32);
+                send_frame_callbacks(
+                    surface.wl_surface(),
+                    start_time.elapsed().as_millis() as u32,
+                );
             }
+
             if let Some(stream) = listener.accept()? {
-                let client = display.handle().insert_client(stream, Arc::new(ClientState::default()))?;
+                let client = display
+                    .handle()
+                    .insert_client(stream, Arc::new(ClientState::default()))?;
                 clients.push(client);
             }
+
             display.dispatch_clients(&mut state)?;
             display.flush_clients()?;
         }
+
         backend.submit(Some(&[damage]))?;
-        if child.try_wait()?.is_some() { break; }
+        if child.try_wait()?.is_some() {
+            break;
+        }
     }
 
     let _ = child.kill();
@@ -197,14 +282,20 @@ fn main() -> Result<(), Box<dyn Error>> {
 
 fn send_frame_callbacks(surface: &wl_surface::WlSurface, time: u32) {
     with_surface_tree_downward(
-        surface, (),
+        surface,
+        (),
         |_, _, &()| TraversalAction::DoChildren(()),
         |_surface, states, &()| {
-            for callback in states.cached_state.get::<SurfaceAttributes>().current().frame_callbacks.drain(..) {
+            for callback in states
+                .cached_state
+                .get::<SurfaceAttributes>()
+                .current()
+                .frame_callbacks
+                .drain(..)
+            {
                 callback.done(time);
             }
         },
         |_, _, &()| true,
     );
 }
-
