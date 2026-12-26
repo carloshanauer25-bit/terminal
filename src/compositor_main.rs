@@ -88,7 +88,10 @@ use smithay::{
         },
         shm::{ShmHandler, ShmState},
     },
-    xwayland::{X11Surface, X11Wm, XWayland, XWaylandEvent, XwmHandler, xwm::{Reorder, ResizeEdge, XwmId}},
+    xwayland::{
+        X11Surface, X11Wm, XWayland, XWaylandEvent, XwmHandler,
+        xwm::{Reorder, ResizeEdge, XwmId},
+    },
 };
 
 struct Compositor {
@@ -117,7 +120,9 @@ impl Compositor {
     fn window_id(&self, window: &Window) -> Option<u64> {
         let surface = window.wl_surface()?;
         self.windows.iter().find_map(|(id, managed)| {
-            managed.window.wl_surface()
+            managed
+                .window
+                .wl_surface()
                 .filter(|candidate| candidate.as_ref() == surface.as_ref())
                 .map(|_| *id)
         })
@@ -159,7 +164,9 @@ impl Compositor {
 
     fn window_id_for_surface(&self, surface: &WlSurface) -> Option<u64> {
         self.windows.iter().find_map(|(id, managed)| {
-            managed.window.wl_surface()
+            managed
+                .window
+                .wl_surface()
                 .filter(|candidate| candidate.as_ref() == surface)
                 .map(|_| *id)
         })
@@ -236,7 +243,9 @@ impl XWaylandShellHandler for Compositor {
 
 impl XwmHandler for Compositor {
     fn xwm_state(&mut self, _xwm: XwmId) -> &mut X11Wm {
-        self.xwm.as_mut().expect("XWayland WM is initialized before X11 clients are accepted")
+        self.xwm
+            .as_mut()
+            .expect("XWayland WM is initialized before X11 clients are accepted")
     }
 
     fn new_window(&mut self, _xwm: XwmId, _window: X11Surface) {}
@@ -275,8 +284,12 @@ impl XwmHandler for Compositor {
         _reorder: Option<Reorder>,
     ) {
         let mut geometry = surface.geometry();
-        if let Some(width) = width { geometry.size.w = width as i32; }
-        if let Some(height) = height { geometry.size.h = height as i32; }
+        if let Some(width) = width {
+            geometry.size.w = width as i32;
+        }
+        if let Some(height) = height {
+            geometry.size.h = height as i32;
+        }
         let _ = surface.configure(geometry);
     }
 
@@ -287,21 +300,39 @@ impl XwmHandler for Compositor {
         geometry: Rectangle<i32, Logical>,
         _above: Option<smithay::xwayland::xwm::X11Window>,
     ) {
-        if let Some(window) = self.windows.values().find(|managed| {
-            managed.window.x11_surface().is_some_and(|candidate| candidate == &surface)
-        }).map(|managed| managed.window.clone()) {
+        if let Some(window) = self
+            .windows
+            .values()
+            .find(|managed| {
+                managed
+                    .window
+                    .x11_surface()
+                    .is_some_and(|candidate| candidate == &surface)
+            })
+            .map(|managed| managed.window.clone())
+        {
             self.space.map_element(window, geometry.loc, false);
         }
     }
 
-    fn resize_request(&mut self, _xwm: XwmId, _surface: X11Surface, _button: u32, _edges: ResizeEdge) {}
+    fn resize_request(
+        &mut self,
+        _xwm: XwmId,
+        _surface: X11Surface,
+        _button: u32,
+        _edges: ResizeEdge,
+    ) {
+    }
     fn move_request(&mut self, _xwm: XwmId, _surface: X11Surface, _button: u32) {}
 }
 
 impl Compositor {
     fn map_x11_window(&mut self, surface: X11Surface) {
         if self.windows.values().any(|managed| {
-            managed.window.x11_surface().is_some_and(|candidate| candidate == &surface)
+            managed
+                .window
+                .x11_surface()
+                .is_some_and(|candidate| candidate == &surface)
         }) {
             return;
         }
@@ -311,22 +342,29 @@ impl Compositor {
         self.next_window_id = self.next_window_id.saturating_add(1);
         let location = geometry.loc;
         self.space.map_element(window.clone(), location, true);
-        self.windows.insert(id, ManagedWindow {
-            window,
-            workspace: self.active_workspace,
-            location,
-            minimized: false,
-            fullscreen: false,
-            maximized: false,
-            restore_geometry: None,
-            fullscreen_restore_geometry: None,
-        });
+        self.windows.insert(
+            id,
+            ManagedWindow {
+                window,
+                workspace: self.active_workspace,
+                location,
+                minimized: false,
+                fullscreen: false,
+                maximized: false,
+                restore_geometry: None,
+                fullscreen_restore_geometry: None,
+            },
+        );
         self.focused_window = Some(id);
     }
 
     fn remove_x11_window(&mut self, surface: &X11Surface) {
         let id = self.windows.iter().find_map(|(id, managed)| {
-            managed.window.x11_surface().is_some_and(|candidate| candidate == surface).then_some(*id)
+            managed
+                .window
+                .x11_surface()
+                .is_some_and(|candidate| candidate == surface)
+                .then_some(*id)
         });
         if let Some(id) = id {
             if let Some(managed) = self.windows.remove(&id) {
@@ -788,15 +826,18 @@ fn main() -> Result<(), Box<dyn Error>> {
         |_| (),
     )?;
     calloop_handle.insert_source(xwayland, move |event, _, compositor| match event {
-        XWaylandEvent::Ready { x11_socket, display_number } => {
-            match X11Wm::start_wm(calloop_handle.clone(), x11_socket, xwayland_client.clone()) {
-                Ok(wm) => {
-                    compositor.xwm = Some(wm);
-                    compositor.xdisplay = Some(display_number);
-                }
-                Err(error) => eprintln!("Terminal: failed to initialize XWayland window manager: {error}"),
+        XWaylandEvent::Ready {
+            x11_socket,
+            display_number,
+        } => match X11Wm::start_wm(calloop_handle.clone(), x11_socket, xwayland_client.clone()) {
+            Ok(wm) => {
+                compositor.xwm = Some(wm);
+                compositor.xdisplay = Some(display_number);
             }
-        }
+            Err(error) => {
+                eprintln!("Terminal: failed to initialize XWayland window manager: {error}")
+            }
+        },
         XWaylandEvent::Error => eprintln!("Terminal: XWayland failed to start"),
     })?;
     let start_time = Instant::now();
