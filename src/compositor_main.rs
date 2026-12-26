@@ -76,7 +76,8 @@ use smithay::{
         selection::{
             SelectionHandler,
             data_device::{
-                ClientDndGrabHandler, DataDeviceHandler, DataDeviceState, ServerDndGrabHandler,
+                set_data_device_focus, ClientDndGrabHandler, DataDeviceHandler, DataDeviceState,
+                ServerDndGrabHandler,
             },
         },
         shell::xdg::{
@@ -94,6 +95,7 @@ struct Compositor {
     shm_state: ShmState,
     seat_state: SeatState<Self>,
     data_device_state: DataDeviceState,
+    display_handle: smithay::reexports::wayland_server::DisplayHandle,
     output_manager_state: OutputManagerState,
     output: Option<Output>,
     space: Space<Window>,
@@ -550,7 +552,13 @@ impl SeatHandler for Compositor {
         &mut self.seat_state
     }
 
-    fn focus_changed(&mut self, _seat: &Seat<Self>, _focused: Option<&WlSurface>) {}
+    fn focus_changed(&mut self, seat: &Seat<Self>, focused: Option<&WlSurface>) {
+        // Keep wl_data_device selection delivery synchronized with keyboard focus.
+        // This enables native Wayland clients hosted by Terminal to copy/paste
+        // between one another without routing data through a terminal PTY.
+        let client = focused.and_then(Resource::client);
+        set_data_device_focus(&self.display_handle, seat, client);
+    }
 
     fn cursor_image(
         &mut self,
@@ -598,6 +606,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         shm_state,
         seat_state,
         data_device_state: DataDeviceState::new::<Compositor>(&display_handle),
+        display_handle: display_handle.clone(),
         output_manager_state: OutputManagerState::new_with_xdg_output::<Compositor>(
             &display_handle,
         ),
