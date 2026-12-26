@@ -431,9 +431,7 @@ impl CompositorHandler for Compositor {
         {
             window.on_commit();
         }
-        if let Some((window, location)) =
-            resize_grab::handle_commit(&mut self.space, surface)
-        {
+        if let Some((window, location)) = resize_grab::handle_commit(&mut self.space, surface) {
             if let Some(id) = self.window_id(&window) {
                 if let Some(managed) = self.windows.get_mut(&id) {
                     managed.location = location;
