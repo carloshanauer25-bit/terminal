@@ -61,6 +61,7 @@ fn run() -> Result<(), Box<dyn Error>> {
 
     let desktop_result = Command::new(&desktop_path)
         .env("WAYLAND_DISPLAY", wayland_display)
+        .env("WINIT_UNIX_BACKEND", "wayland")
         .env("XDG_SESSION_TYPE", "wayland")
         .env("GDK_BACKEND", "wayland")
         .env("QT_QPA_PLATFORM", "wayland")
