@@ -186,6 +186,7 @@ pub struct TerminalDesktop {
     workspace_count: usize,
     terminal_sessions: HashMap<u64, TerminalPane>,
     terminal_errors: HashMap<u64, String>,
+    terminal_app_windows: HashMap<String, u64>,
     app_registry: AppRegistry,
     category_filter: Option<AppCategory>,
     app_query: String,
@@ -215,6 +216,7 @@ impl TerminalDesktop {
             workspace_count: 4,
             terminal_sessions: HashMap::new(),
             terminal_errors: HashMap::new(),
+            terminal_app_windows: HashMap::new(),
             app_registry: AppRegistry::new(),
             category_filter: None,
             app_query: String::new(),
@@ -251,6 +253,7 @@ impl TerminalDesktop {
                 .window_manager
                 .open_on_workspace(DesktopApp::Terminal, self.active_workspace);
             let args = app.args.iter().map(String::as_str).collect::<Vec<_>>();
+            self.terminal_app_windows.insert(app.id.clone(), window_id);
             match TerminalPane::new_command(&app.executable, &args) {
                 Ok(pane) => {
                     self.terminal_sessions.insert(window_id, pane);
@@ -742,6 +745,8 @@ impl TerminalDesktop {
                 });
                 let status = if has_native_window {
                     AppStatus::Running
+                } else if self.terminal_app_windows.contains_key(&app.id) {
+                    AppStatus::InTerminal
                 } else {
                     self.app_registry.status(&app.id)
                 };
@@ -777,7 +782,7 @@ impl TerminalDesktop {
                             ui.label(RichText::new(&app.comment).size(10.0).color(MUTED));
                         }
                         ui.label(RichText::new(status.label()).size(9.0).color(
-                            if status == AppStatus::Running {
+                            if matches!(status, AppStatus::Running | AppStatus::InTerminal) {
                                 GREEN
                             } else {
                                 MUTED
@@ -1111,6 +1116,8 @@ impl TerminalDesktop {
             self.window_manager.close(id);
             self.terminal_sessions.remove(&id);
             self.terminal_errors.remove(&id);
+            self.terminal_app_windows
+                .retain(|_, window_id| *window_id != id);
         }
     }
 
