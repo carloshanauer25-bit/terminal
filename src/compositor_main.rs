@@ -38,6 +38,7 @@ use smithay::{
         },
         winit::event_loop::pump_events::PumpStatus,
     },
+    output::{Mode, Output, PhysicalProperties, Subpixel},
     utils::{Rectangle, Serial, Transform},
     wayland::{
         buffer::BufferHandler,
@@ -52,6 +53,7 @@ use smithay::{
         shell::xdg::{
             PopupSurface, PositionerState, ToplevelSurface, XdgShellHandler, XdgShellState,
         },
+        output::{OutputHandler, OutputManagerState},
         shm::{ShmHandler, ShmState},
     },
 };
@@ -62,6 +64,7 @@ struct Compositor {
     shm_state: ShmState,
     seat_state: SeatState<Self>,
     data_device_state: DataDeviceState,
+    output_manager_state: OutputManagerState,
     seat: Seat<Self>,
 }
 
@@ -116,6 +119,8 @@ impl DataDeviceHandler for Compositor {
 }
 
 impl WaylandDndGrabHandler for Compositor {}
+
+impl OutputHandler for Compositor {}
 
 impl CompositorHandler for Compositor {
     fn compositor_state(&mut self) -> &mut CompositorState {
@@ -181,6 +186,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         shm_state,
         seat_state,
         data_device_state: DataDeviceState::new::<Compositor>(&display_handle),
+        output_manager_state: OutputManagerState::new_with_xdg_output::<Compositor>(&display_handle),
         seat,
     };
 
@@ -198,6 +204,29 @@ fn main() -> Result<(), Box<dyn Error>> {
     }
 
     let (mut backend, mut winit) = winit::init::<GlesRenderer>()?;
+    let mode = Mode {
+        size: backend.window_size(),
+        refresh: 60_000,
+    };
+    let output = Output::new(
+        "Terminal".to_owned(),
+        PhysicalProperties {
+            size: (0, 0).into(),
+            subpixel: Subpixel::Unknown,
+            make: "Terminal".into(),
+            model: "Nested".into(),
+            serial_number: "Unknown".into(),
+        },
+    );
+    let _output_global = output.create_global::<Compositor>(&display_handle);
+    output.change_current_state(
+        Some(mode),
+        Some(Transform::Flipped180),
+        None,
+        Some((0, 0).into()),
+    );
+    output.set_preferred(mode);
+
     let mut clients = Vec::new();
     let start_time = Instant::now();
     let mut child: Child = Command::new(&command[0]).args(&command[1..]).spawn()?;
@@ -206,6 +235,14 @@ fn main() -> Result<(), Box<dyn Error>> {
         let mut close_requested = false;
         let status = winit.dispatch_new_events(|event| match event {
             WinitEvent::CloseRequested => close_requested = true,
+            WinitEvent::Resized { size, .. } => {
+                output.change_current_state(
+                    Some(Mode { size, refresh: 60_000 }),
+                    None,
+                    None,
+                    None,
+                );
+            }
             WinitEvent::Input(InputEvent::Keyboard { event }) => {
                 keyboard.input::<(), _>(
                     &mut state,
