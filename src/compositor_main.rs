@@ -81,6 +81,7 @@ struct Compositor {
     seat_state: SeatState<Self>,
     data_device_state: DataDeviceState,
     output_manager_state: OutputManagerState,
+    output: Option<Output>,
     seat: Seat<Self>,
 }
 
@@ -105,6 +106,9 @@ impl XdgShellHandler for Compositor {
     }
 
     fn new_toplevel(&mut self, surface: ToplevelSurface) {
+        if let Some(output) = &self.output {
+            output.enter(surface.wl_surface());
+        }
         surface.with_pending_state(|state| {
             state.states.set(xdg_toplevel::State::Activated);
         });
@@ -256,7 +260,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             model: "Nested".into(),
         },
     );
-    let _output_global = output.create_global::<Compositor>(&display_handle);
+    let _output_global = output.create_global::<Compositor>(&display_handle);\n    state.output = Some(output.clone());
     output.change_current_state(
         Some(mode),
         Some(Transform::Flipped180),
