@@ -232,6 +232,117 @@ impl ClientData for ClientState {
     fn disconnected(&self, _client_id: ClientId, _reason: DisconnectReason) {}
 }
 
+impl XWaylandShellHandler for Compositor {
+    fn xwayland_shell_state(&mut self) -> &mut XWaylandShellState {
+        &mut self.xwayland_shell_state
+    }
+}
+
+impl XwmHandler for Compositor {
+    fn xwm_state(&mut self, _xwm: XwmId) -> &mut X11Wm {
+        self.xwm.as_mut().expect("XWayland WM is initialized before X11 clients are accepted")
+    }
+
+    fn new_window(&mut self, _xwm: XwmId, _window: X11Surface) {}
+    fn new_override_redirect_window(&mut self, _xwm: XwmId, _window: X11Surface) {}
+
+    fn map_window_request(&mut self, _xwm: XwmId, surface: X11Surface) {
+        if surface.set_mapped(true).is_err() {
+            return;
+        }
+        self.map_x11_window(surface);
+    }
+
+    fn mapped_override_redirect_window(&mut self, _xwm: XwmId, surface: X11Surface) {
+        self.map_x11_window(surface);
+    }
+
+    fn unmapped_window(&mut self, _xwm: XwmId, surface: X11Surface) {
+        self.remove_x11_window(&surface);
+        if !surface.is_override_redirect() {
+            let _ = surface.set_mapped(false);
+        }
+    }
+
+    fn destroyed_window(&mut self, _xwm: XwmId, surface: X11Surface) {
+        self.remove_x11_window(&surface);
+    }
+
+    fn configure_request(
+        &mut self,
+        _xwm: XwmId,
+        surface: X11Surface,
+        _x: Option<i32>,
+        _y: Option<i32>,
+        width: Option<u32>,
+        height: Option<u32>,
+        _reorder: Option<Reorder>,
+    ) {
+        let mut geometry = surface.geometry();
+        if let Some(width) = width { geometry.size.w = width as i32; }
+        if let Some(height) = height { geometry.size.h = height as i32; }
+        let _ = surface.configure(geometry);
+    }
+
+    fn configure_notify(
+        &mut self,
+        _xwm: XwmId,
+        surface: X11Surface,
+        geometry: Rectangle<i32, Logical>,
+        _above: Option<smithay::xwayland::xwm::X11Window>,
+    ) {
+        if let Some(window) = self.windows.values().find(|managed| {
+            managed.window.x11_surface().is_some_and(|candidate| candidate == &surface)
+        }).map(|managed| managed.window.clone()) {
+            self.space.map_element(window, geometry.loc, false);
+        }
+    }
+
+    fn resize_request(&mut self, _xwm: XwmId, _surface: X11Surface, _button: u32, _edges: ResizeEdge) {}
+    fn move_request(&mut self, _xwm: XwmId, _surface: X11Surface, _button: u32) {}
+}
+
+impl Compositor {
+    fn map_x11_window(&mut self, surface: X11Surface) {
+        if self.windows.values().any(|managed| {
+            managed.window.x11_surface().is_some_and(|candidate| candidate == &surface)
+        }) {
+            return;
+        }
+        let geometry = surface.geometry();
+        let window = Window::new_x11_window(surface);
+        let id = self.next_window_id;
+        self.next_window_id = self.next_window_id.saturating_add(1);
+        let location = geometry.loc;
+        self.space.map_element(window.clone(), location, true);
+        self.windows.insert(id, ManagedWindow {
+            window,
+            workspace: self.active_workspace,
+            location,
+            minimized: false,
+            fullscreen: false,
+            maximized: false,
+            restore_geometry: None,
+            fullscreen_restore_geometry: None,
+        });
+        self.focused_window = Some(id);
+    }
+
+    fn remove_x11_window(&mut self, surface: &X11Surface) {
+        let id = self.windows.iter().find_map(|(id, managed)| {
+            managed.window.x11_surface().is_some_and(|candidate| candidate == surface).then_some(*id)
+        });
+        if let Some(id) = id {
+            if let Some(managed) = self.windows.remove(&id) {
+                self.space.unmap_elem(&managed.window);
+            }
+            if self.focused_window == Some(id) {
+                self.focused_window = self.topmost_window_id();
+            }
+        }
+    }
+}
+
 impl BufferHandler for Compositor {
     fn buffer_destroyed(&mut self, _buffer: &wl_buffer::WlBuffer) {}
 }
