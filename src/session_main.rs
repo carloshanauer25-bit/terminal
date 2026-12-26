@@ -9,9 +9,10 @@ use std::{
     fs,
     os::unix::{
         fs::FileTypeExt,
-        net::UnixStream,
+        net::{Shutdown, UnixStream},
     },
     path::{Path, PathBuf},
+    io::{Read, Write},
     process::{Child, Command, ExitCode},
     thread,
     time::{Duration, Instant},
@@ -58,7 +59,7 @@ fn run() -> Result<(), Box<dyn Error>> {
     let wayland_display = match startup {
         Ok(display) => display,
         Err(error) => {
-            stop_child(&mut compositor);
+            stop_child(&mut compositor, &runtime_dir);
             return Err(error);
         }
     };
@@ -72,7 +73,7 @@ fn run() -> Result<(), Box<dyn Error>> {
         .env("ELECTRON_OZONE_PLATFORM_HINT", "wayland")
         .status();
 
-    stop_child(&mut compositor);
+    stop_child(&mut compositor, &runtime_dir);
     let status = desktop_result?;
     if !status.success() {
         return Err(format!("Terminal Desktop exited with status {status}").into());
@@ -125,9 +126,24 @@ fn find_wayland_socket(runtime_dir: &Path) -> Result<Option<OsString>, Box<dyn E
     Ok(None)
 }
 
-fn stop_child(child: &mut Child) {
-    if child.try_wait().ok().flatten().is_none() {
-        let _ = child.kill();
+fn stop_child(child: &mut Child, runtime_dir: &Path) {
+    let control_path = runtime_dir.join(CONTROL_SOCKET);
+    if let Ok(mut stream) = UnixStream::connect(control_path) {
+        let request = br#"{"protocol":1,"command":"shutdown"}"#;
+        let _ = stream.write_all(request);
+        let _ = stream.shutdown(Shutdown::Write);
+        let mut response = String::new();
+        let _ = stream.read_to_string(&mut response);
     }
+
+    let deadline = Instant::now() + Duration::from_secs(3);
+    while Instant::now() < deadline {
+        match child.try_wait() {
+            Ok(Some(_)) => return,
+            Ok(None) => thread::sleep(Duration::from_millis(50)),
+            Err(_) => break,
+        }
+    }
+    let _ = child.kill();
     let _ = child.wait();
 }
