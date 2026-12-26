@@ -53,7 +53,7 @@ use smithay::{
     },
     output::{Mode, Output, PhysicalProperties, Subpixel},
     reexports::{
-        calloop::EventLoop,
+        calloop::{EventLoop, LoopHandle},
         wayland_protocols::xdg::shell::server::xdg_toplevel,
         wayland_server::{
             Client, Display, ListeningSocket, Resource,
@@ -79,7 +79,8 @@ use smithay::{
             SelectionHandler,
             data_device::{
                 ClientDndGrabHandler, DataDeviceHandler, DataDeviceState, ServerDndGrabHandler,
-                set_data_device_focus,
+                clear_data_device_selection, request_data_device_client_selection,
+                set_data_device_focus, set_data_device_selection,
             },
         },
         shell::xdg::{
@@ -101,6 +102,9 @@ struct Compositor {
     xdg_shell_state: XdgShellState,
     xwayland_shell_state: XWaylandShellState,
     xwayland_keyboard_grab_state: XWaylandKeyboardGrabState,
+    calloop_handle: Option<LoopHandle<'static, Compositor>>,
+    wayland_clipboard_mime_types: Option<Vec<String>>,
+    x11_clipboard_owned: bool,
     xwm: Option<X11Wm>,
     xdisplay: Option<u32>,
     popups: PopupManager,
@@ -432,6 +436,53 @@ impl XwmHandler for Compositor {
             SERIAL_COUNTER.next_serial(),
             Focus::Clear,
         );
+    }
+
+    fn allow_selection_access(&mut self, _xwm: XwmId, selection: smithay::wayland::selection::SelectionTarget) -> bool {
+        selection == smithay::wayland::selection::SelectionTarget::Clipboard
+            && self.wayland_clipboard_mime_types.is_some()
+    }
+
+    fn send_selection(
+        &mut self,
+        _xwm: XwmId,
+        selection: smithay::wayland::selection::SelectionTarget,
+        mime_type: String,
+        fd: OwnedFd,
+    ) {
+        if selection != smithay::wayland::selection::SelectionTarget::Clipboard {
+            return;
+        }
+        if let Err(error) = request_data_device_client_selection(&self.seat, mime_type, fd) {
+            eprintln!("Terminal: failed to provide Wayland clipboard data to XWayland: {error}");
+        }
+    }
+
+    fn new_selection(
+        &mut self,
+        _xwm: XwmId,
+        selection: smithay::wayland::selection::SelectionTarget,
+        mime_types: Vec<String>,
+    ) {
+        if selection != smithay::wayland::selection::SelectionTarget::Clipboard {
+            return;
+        }
+        self.wayland_clipboard_mime_types = None;
+        self.x11_clipboard_owned = true;
+        set_data_device_selection(&self.display_handle, &self.seat, mime_types, ());
+    }
+
+    fn cleared_selection(
+        &mut self,
+        _xwm: XwmId,
+        selection: smithay::wayland::selection::SelectionTarget,
+    ) {
+        if selection == smithay::wayland::selection::SelectionTarget::Clipboard
+            && self.x11_clipboard_owned
+        {
+            self.x11_clipboard_owned = false;
+            clear_data_device_selection(&self.display_handle, &self.seat);
+        }
     }
 }
 
@@ -884,6 +935,46 @@ impl XdgShellHandler for Compositor {
 
 impl SelectionHandler for Compositor {
     type SelectionUserData = ();
+
+    fn new_selection(
+        &mut self,
+        selection: smithay::wayland::selection::SelectionTarget,
+        source: Option<smithay::wayland::selection::SelectionSource>,
+        _seat: Seat<Self>,
+    ) {
+        if selection != smithay::wayland::selection::SelectionTarget::Clipboard {
+            return;
+        }
+        let mime_types = source.map(|source| source.mime_types());
+        self.wayland_clipboard_mime_types = mime_types.clone();
+        self.x11_clipboard_owned = false;
+        if let Some(xwm) = self.xwm.as_mut() {
+            if let Err(error) = xwm.new_selection(selection, mime_types) {
+                eprintln!("Terminal: failed to publish Wayland clipboard to XWayland: {error}");
+            }
+        }
+    }
+
+    fn send_selection(
+        &mut self,
+        selection: smithay::wayland::selection::SelectionTarget,
+        mime_type: String,
+        fd: OwnedFd,
+        _seat: Seat<Self>,
+        _user_data: &Self::SelectionUserData,
+    ) {
+        if selection != smithay::wayland::selection::SelectionTarget::Clipboard {
+            return;
+        }
+        let Some(loop_handle) = self.calloop_handle.as_ref() else {
+            return;
+        };
+        if let Some(xwm) = self.xwm.as_mut() {
+            if let Err(error) = xwm.send_selection(selection, mime_type, fd, loop_handle.clone()) {
+                eprintln!("Terminal: failed to read XWayland clipboard into Wayland: {error}");
+            }
+        }
+    }
 }
 
 impl DataDeviceHandler for Compositor {
@@ -1012,6 +1103,9 @@ fn main() -> Result<(), Box<dyn Error>> {
         xdg_shell_state: XdgShellState::new::<Compositor>(&display_handle),
         xwayland_shell_state: XWaylandShellState::new::<Compositor>(&display_handle),
         xwayland_keyboard_grab_state: XWaylandKeyboardGrabState::new::<Compositor>(&display_handle),
+        calloop_handle: None,
+        wayland_clipboard_mime_types: None,
+        x11_clipboard_owned: false,
         xwm: None,
         xdisplay: None,
         popups: PopupManager::default(),
@@ -1070,6 +1164,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let mut clients = Vec::new();
     let mut calloop: EventLoop<'static, Compositor> = EventLoop::try_new()?;
     let calloop_handle = calloop.handle();
+    state.calloop_handle = Some(calloop_handle.clone());
     let xwayland_spawned = match XWayland::spawn(
         &display_handle,
         None,
