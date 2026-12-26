@@ -225,12 +225,8 @@ fn main() -> Result<(), Box<dyn Error>> {
         .expect("a named Wayland socket was requested")
         .to_os_string();
 
-    // This process is the compositor boundary: children inherit our socket,
-    // never the host session's WAYLAND_DISPLAY.
-    unsafe {
-        std::env::set_var("WAYLAND_DISPLAY", &socket_name);
-    }
-
+    // Keep this process connected to the host display for its nested output.
+    // Only child GUI applications receive Terminal's private WAYLAND_DISPLAY.
     let control_listener = UnixListener::bind(&control_path)?;
     control_listener.set_nonblocking(true)?;
     use std::os::unix::fs::PermissionsExt;
@@ -349,7 +345,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         loop {
             match control_listener.accept() {
                 Ok((mut stream, _)) => {
-                    handle_launch_request(&mut stream, &mut children);
+                    handle_launch_request(&mut stream, &mut children, &socket_name);
                 }
                 Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => break,
                 Err(error) => return Err(error.into()),
@@ -414,14 +410,16 @@ fn main() -> Result<(), Box<dyn Error>> {
 fn spawn_application(
     executable: &std::ffi::OsStr,
     arguments: &[std::ffi::OsString],
+    wayland_display: &std::ffi::OsStr,
 ) -> std::io::Result<Child> {
     let mut command = Command::new(executable);
     command.args(arguments);
+    command.env("WAYLAND_DISPLAY", wayland_display);
     command.process_group(0);
     command.spawn()
 }
 
-fn handle_launch_request(stream: &mut UnixStream, children: &mut Vec<Child>) {
+fn handle_launch_request(\n    stream: &mut UnixStream,\n    children: &mut Vec<Child>,\n    wayland_display: &std::ffi::OsStr,\n) {
     let result = (|| -> Result<i32, String> {
         let mut request = String::new();
         stream
@@ -450,7 +448,7 @@ fn handle_launch_request(stream: &mut UnixStream, children: &mut Vec<Child>) {
             })
             .transpose()?
             .unwrap_or_default();
-        let child = spawn_application(std::ffi::OsStr::new(executable), &arguments)
+        let child = spawn_application(std::ffi::OsStr::new(executable), &arguments, wayland_display)
             .map_err(|error| error.to_string())?;
         let process_group = child.id() as i32;
         children.push(child);
