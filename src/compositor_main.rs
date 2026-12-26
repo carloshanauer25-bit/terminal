@@ -260,7 +260,8 @@ fn main() -> Result<(), Box<dyn Error>> {
             model: "Nested".into(),
         },
     );
-    let _output_global = output.create_global::<Compositor>(&display_handle);\n    state.output = Some(output.clone());
+    let _output_global = output.create_global::<Compositor>(&display_handle);
+    state.output = Some(output.clone());
     output.change_current_state(
         Some(mode),
         Some(Transform::Flipped180),
