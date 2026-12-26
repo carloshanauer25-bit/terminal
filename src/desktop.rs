@@ -247,9 +247,14 @@ impl TerminalDesktop {
                 .app_registry
                 .apps()
                 .iter()
-                .find(|installed| {
-                    installed.name.eq_ignore_ascii_case("steam")
-                        || installed.id.to_ascii_lowercase().contains("steam")
+                .find(|installed| installed.name.eq_ignore_ascii_case("steam"))
+                .or_else(|| {
+                    self.app_registry.apps().iter().find(|installed| {
+                        installed
+                            .id
+                            .to_ascii_lowercase()
+                            .contains("com.valvesoftware.steam")
+                    })
                 })
                 .map(|installed| installed.id.clone());
             if let Some(id) = installed_steam {
