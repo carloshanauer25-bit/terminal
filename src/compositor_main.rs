@@ -413,7 +413,14 @@ fn spawn_application(
 ) -> std::io::Result<Child> {
     let mut command = Command::new(executable);
     command.args(arguments);
-    command.env("WAYLAND_DISPLAY", wayland_display);
+    command
+        .env("WAYLAND_DISPLAY", wayland_display)
+        .env("GDK_BACKEND", "wayland")
+        .env("QT_QPA_PLATFORM", "wayland")
+        .env("SDL_VIDEODRIVER", "wayland")
+        .env("MOZ_ENABLE_WAYLAND", "1")
+        .env("ELECTRON_OZONE_PLATFORM_HINT", "auto")
+        .env_remove("DISPLAY");
     command.process_group(0);
     command.spawn()
 }
