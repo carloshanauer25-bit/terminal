@@ -14,6 +14,7 @@ pub struct ExternalWindow {
     pub workspace_id: Option<u64>,
     pub is_focused: bool,
     pub minimized: bool,
+    pub maximized: bool,
 }
 
 #[derive(Default)]
@@ -81,6 +82,10 @@ impl WindowBackend {
         self.command("fullscreen", serde_json::json!({ "id": id }))
     }
 
+    pub fn toggle_maximize(&self, id: u64) -> Result<(), String> {
+        self.command("maximize", serde_json::json!({ "id": id }))
+    }
+
     pub fn move_to_workspace(&self, id: u64, workspace: usize) -> Result<(), String> {
         self.command("move_workspace", serde_json::json!({ "id": id, "workspace": workspace }))
     }
@@ -120,6 +125,7 @@ fn parse_window(value: &serde_json::Value) -> Option<ExternalWindow> {
         workspace_id: value.get("workspace").and_then(serde_json::Value::as_u64),
         is_focused: value.get("focused").and_then(serde_json::Value::as_bool).unwrap_or(false),
         minimized: value.get("minimized").and_then(serde_json::Value::as_bool).unwrap_or(false),
+        maximized: value.get("maximized").and_then(serde_json::Value::as_bool).unwrap_or(false),
     })
 }
 
@@ -135,7 +141,8 @@ mod tests {
             "app_id": "org.example.Browser",
             "workspace": 2,
             "focused": true,
-            "minimized": false
+            "minimized": false,
+            "maximized": true
         })).unwrap();
         assert_eq!(window.id, 42);
         assert_eq!(window.title, "Browser");
@@ -143,6 +150,7 @@ mod tests {
         assert_eq!(window.workspace_id, Some(2));
         assert!(window.is_focused);
         assert!(!window.minimized);
+        assert!(window.maximized);
         assert_eq!(window.pid, None);
     }
 
