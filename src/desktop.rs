@@ -23,8 +23,6 @@ const GREEN: Color32 = Color32::from_rgb(166, 214, 170);
 pub enum DesktopApp {
     Terminal,
     Files,
-    Browser,
-    Settings,
     Steam,
 }
 
@@ -33,8 +31,6 @@ impl DesktopApp {
         match self {
             Self::Terminal => "Terminal",
             Self::Files => "Files",
-            Self::Browser => "Browser",
-            Self::Settings => "Settings",
             Self::Steam => "Steam",
         }
     }
@@ -43,8 +39,6 @@ impl DesktopApp {
         match self {
             Self::Terminal => ">_",
             Self::Files => "▤",
-            Self::Browser => "◎",
-            Self::Settings => "⚙",
             Self::Steam => "S",
         }
     }
@@ -53,8 +47,6 @@ impl DesktopApp {
         match self {
             Self::Terminal => "A home for oursh and terminal sessions.",
             Self::Files => "Browse files with Yazi in a managed terminal session.",
-            Self::Browser => "A space for embedded web applications.",
-            Self::Settings => "Customize the desktop and its behavior.",
             Self::Steam => "Launch Steam as an external graphical application.",
         }
     }
@@ -911,7 +903,7 @@ impl TerminalDesktop {
 
     fn settings_page(&mut self, ui: &mut egui::Ui) {
         ui.label(
-            RichText::new("The desktop is still running as a regular application.")
+            RichText::new("Configure the current desktop prototype.")
                 .size(14.0)
                 .color(MUTED),
         );
@@ -922,29 +914,30 @@ impl TerminalDesktop {
             .corner_radius(egui::CornerRadius::same(14))
             .inner_margin(egui::Margin::same(18))
             .show(ui, |ui| {
-                ui.label(
-                    RichText::new("Session safety")
-                        .size(17.0)
-                        .strong()
-                        .color(TEXT),
-                );
+                ui.label(RichText::new("Workspace behavior").size(17.0).strong().color(TEXT));
                 ui.add_space(8.0);
-                ui.label(RichText::new("Host environment").color(MUTED));
-                ui.label(RichText::new("Niri remains the system window manager.").color(TEXT));
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new("Number of workspaces").color(MUTED));
+                    ui.add(egui::Slider::new(&mut self.workspace_count, 2..=8).show_value(true));
+                });
+                self.active_workspace = self.active_workspace.min(self.workspace_count);
+                ui.add_space(18.0);
+                ui.label(RichText::new("Keyboard shortcuts").size(17.0).strong().color(TEXT));
                 ui.add_space(8.0);
-                ui.label(RichText::new("Login and startup").color(MUTED));
-                ui.label(
-                    RichText::new(
-                        "No login session, compositor, or autostart settings are modified.",
-                    )
-                    .color(TEXT),
-                );
+                for (shortcut, action) in [
+                    ("Ctrl + Space", "Open application launcher"),
+                    ("Ctrl + Alt + ← / →", "Switch workspace"),
+                    ("Esc", "Close launcher"),
+                ] {
+                    ui.horizontal(|ui| {
+                        ui.label(RichText::new(shortcut).monospace().color(ACCENT));
+                        ui.label(RichText::new(action).color(MUTED));
+                    });
+                }
+                ui.add_space(18.0);
+                ui.label(RichText::new("Development session").size(17.0).strong().color(TEXT));
                 ui.add_space(8.0);
-                ui.label(RichText::new("Appearance").color(MUTED));
-                ui.label(
-                    RichText::new("Dark theme preview · customization controls are not wired yet.")
-                        .color(TEXT),
-                );
+                ui.label(RichText::new("Terminal Desktop runs as a regular application. It does not change your login session, install a compositor, or configure autostart. Host window integration is temporary development scaffolding; the final environment will own its lightweight window manager.").color(MUTED));
             });
     }
 
@@ -999,22 +992,9 @@ impl TerminalDesktop {
                                 ui.label(RichText::new("Starting terminal session…").color(MUTED));
                             }
                         }
-                        DesktopApp::Browser => {
-                            ui.label(RichText::new(
-                                "Embedded application rendering is a later milestone.",
-                            ).color(TEXT));
-                            ui.label(RichText::new(
-                                "The first real app must render and receive input without a separate OS window.",
-                            ).size(12.0).color(MUTED));
-                        }
                         DesktopApp::Steam => {
-                            ui.label(RichText::new("External GUI applications are managed by the system compositor.").color(MUTED));
-                        }
-                        DesktopApp::Settings => {
-                            ui.label(RichText::new("Desktop settings").strong().color(TEXT));
-                            ui.label(RichText::new(
-                                "Appearance, shortcuts, panels, and workspaces will live here.",
-                            ).color(MUTED));
+                            ui.label(RichText::new("Steam is launched as an external graphical application.").color(MUTED));
+                            ui.label(RichText::new("Its window is managed by the temporary host window adapter until Terminal Desktop has its own lightweight window manager.").size(12.0).color(MUTED));
                         }
                     }
                 });
