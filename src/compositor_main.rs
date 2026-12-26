@@ -35,6 +35,7 @@ use smithay::{
         },
         winit::{self, WinitEvent},
     },
+    desktop::{Space, Window},
     input::{
         Seat, SeatHandler, SeatState,
         keyboard::FilterResult,
@@ -82,6 +83,7 @@ struct Compositor {
     data_device_state: DataDeviceState,
     output_manager_state: OutputManagerState,
     output: Option<Output>,
+    space: Space<Window>,
     seat: Seat<Self>,
 }
 
@@ -113,6 +115,17 @@ impl XdgShellHandler for Compositor {
             state.states.set(xdg_toplevel::State::Activated);
         });
         surface.send_configure();
+        let index = self.space.elements().len() as i32;
+        let offset = 36 + (index % 8) * 28;
+        self.space.map_element(Window::new_wayland_window(surface), (offset, offset), true);
+    }
+
+    fn toplevel_destroyed(&mut self, surface: ToplevelSurface) {
+        if let Some(window) = self.space.elements().find(|window| {
+            window.toplevel().is_some_and(|toplevel| toplevel.wl_surface() == surface.wl_surface())
+        }).cloned() {
+            self.space.unmap_elem(&window);
+        }
     }
 
     fn new_popup(&mut self, _surface: PopupSurface, _positioner: PositionerState) {}
@@ -229,6 +242,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             &display_handle,
         ),
         output: None,
+        space: Space::default(),
         seat,
     };
 
@@ -312,11 +326,9 @@ fn main() -> Result<(), Box<dyn Error>> {
                 let location = event.position_transformed(logical_size);
                 let serial = SERIAL_COUNTER.next_serial();
                 let pointer = state.seat.get_pointer().expect("pointer capability");
-                let focus = state
-                    .xdg_shell_state
-                    .toplevel_surfaces()
-                    .first()
-                    .map(|surface| (surface.wl_surface().clone(), location));
+                let focus = state.space.elements().next_back()
+                    .and_then(|window| window.toplevel())
+                    .map(|toplevel| (toplevel.wl_surface().clone(), location));
                 pointer.motion(
                     &mut state,
                     focus,
@@ -332,11 +344,9 @@ fn main() -> Result<(), Box<dyn Error>> {
                 let pointer = state.seat.get_pointer().expect("pointer capability");
                 let serial = SERIAL_COUNTER.next_serial();
                 if event.state() == ButtonState::Pressed {
-                    let focused_surface = state
-                        .xdg_shell_state
-                        .toplevel_surfaces()
-                        .first()
-                        .map(|surface| surface.wl_surface().clone());
+                    let focused_surface = state.space.elements().next_back()
+                        .and_then(|window| window.toplevel())
+                        .map(|toplevel| toplevel.wl_surface().clone());
                     if let Some(surface) = focused_surface {
                         keyboard.set_focus(&mut state, Some(surface), serial);
                     }
@@ -374,32 +384,27 @@ fn main() -> Result<(), Box<dyn Error>> {
         let damage = Rectangle::from_size(size);
         {
             let (renderer, mut framebuffer) = backend.bind()?;
-            let elements = state
-                .xdg_shell_state
-                .toplevel_surfaces()
-                .iter()
-                .flat_map(|surface| {
-                    render_elements_from_surface_tree(
-                        renderer,
-                        surface.wl_surface(),
-                        (0, 0),
-                        1.0,
-                        1.0,
-                        Kind::Unspecified,
-                    )
-                })
-                .collect::<Vec<WaylandSurfaceRenderElement<GlesRenderer>>>();
+            let elements = state.space.elements().flat_map(|window| {
+                let location = state.space.element_location(window).unwrap_or((0, 0).into());
+                render_elements_from_surface_tree(
+                    renderer,
+                    window.toplevel().expect("mapped Wayland window").wl_surface(),
+                    (location.x, location.y),
+                    1.0,
+                    1.0,
+                    Kind::Unspecified,
+                )
+            }).collect::<Vec<WaylandSurfaceRenderElement<GlesRenderer>>>();
 
             let mut frame = renderer.render(&mut framebuffer, size, Transform::Flipped180)?;
             frame.clear(Color32F::new(0.055, 0.065, 0.085, 1.0), &[damage])?;
             draw_render_elements(&mut frame, 1.0, &elements, &[damage])?;
             frame.finish()?;
 
-            for surface in state.xdg_shell_state.toplevel_surfaces() {
-                send_frame_callbacks(
-                    surface.wl_surface(),
-                    start_time.elapsed().as_millis() as u32,
-                );
+            for window in state.space.elements() {
+                if let Some(toplevel) = window.toplevel() {
+                    send_frame_callbacks(toplevel.wl_surface(), start_time.elapsed().as_millis() as u32);
+                }
             }
 
             if let Some(stream) = listener.accept()? {
