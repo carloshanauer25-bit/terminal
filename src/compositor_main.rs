@@ -183,7 +183,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let initial_command: Vec<_> = std::env::args_os().skip(1).collect();
     let runtime_dir = std::env::var_os("XDG_RUNTIME_DIR")
         .map(PathBuf::from)
-        .ok_or("XDG_RUNTIME_DIR is required to run the nested compositor")?;
+        .ok_or_else(|| std::io::Error::other("XDG_RUNTIME_DIR is required to run the nested compositor"))?;
     let control_path = runtime_dir.join("terminal-compositor-control");
     if UnixStream::connect(&control_path).is_err() {
         let _ = std::fs::remove_file(&control_path);
