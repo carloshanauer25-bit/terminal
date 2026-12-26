@@ -8,6 +8,7 @@ use std::{
     error::Error,
     io::{Read, Write},
     os::unix::{
+        io::OwnedFd,
         net::{UnixListener, UnixStream},
         process::CommandExt,
     },
@@ -20,7 +21,7 @@ use std::{
 use smithay::{
     backend::{
         input::{
-            AbsolutePositionEvent, ButtonState, Event, InputEvent, InputTime, KeyboardKeyEvent,
+            AbsolutePositionEvent, ButtonState, Event, InputEvent, KeyboardKeyEvent,
             PointerButtonEvent,
         },
         renderer::{
@@ -50,7 +51,7 @@ use smithay::{
                 wl_surface::{self, WlSurface},
             },
         },
-        winit::event_loop::pump_events::PumpStatus,
+        winit::platform::pump_events::PumpStatus,
     },
     utils::{Rectangle, SERIAL_COUNTER, Serial, Transform},
     wayland::{
@@ -62,7 +63,9 @@ use smithay::{
         output::{OutputHandler, OutputManagerState},
         selection::{
             SelectionHandler,
-            data_device::{DataDeviceHandler, DataDeviceState, WaylandDndGrabHandler},
+            data_device::{
+                ClientDndGrabHandler, DataDeviceHandler, DataDeviceState, ServerDndGrabHandler,
+            },
         },
         shell::xdg::{
             PopupSurface, PositionerState, ToplevelSurface, XdgShellHandler, XdgShellState,
@@ -126,12 +129,16 @@ impl SelectionHandler for Compositor {
 }
 
 impl DataDeviceHandler for Compositor {
-    fn data_device_state(&mut self) -> &mut DataDeviceState {
-        &mut self.data_device_state
+    fn data_device_state(&self) -> &DataDeviceState {
+        &self.data_device_state
     }
 }
 
-impl WaylandDndGrabHandler for Compositor {}
+impl ClientDndGrabHandler for Compositor {}
+
+impl ServerDndGrabHandler for Compositor {
+    fn send(&mut self, _mime_type: String, _fd: OwnedFd, _seat: Seat<Self>) {}
+}
 
 impl OutputHandler for Compositor {}
 
@@ -177,7 +184,11 @@ impl SeatHandler for Compositor {
     }
 }
 
-smithay::delegate_dispatch2!(Compositor);
+smithay::delegate_xdg_shell!(Compositor);
+smithay::delegate_compositor!(Compositor);
+smithay::delegate_shm!(Compositor);
+smithay::delegate_seat!(Compositor);
+smithay::delegate_data_device!(Compositor);
 
 fn main() -> Result<(), Box<dyn Error>> {
     let initial_command: Vec<_> = std::env::args_os().skip(1).collect();
@@ -269,7 +280,6 @@ fn main() -> Result<(), Box<dyn Error>> {
         let mut close_requested = false;
         let output_size = backend.window_size();
         let status = winit.dispatch_new_events(|event| match event {
-            WinitEvent::CloseRequested => close_requested = true,
             WinitEvent::Resized { size, .. } => {
                 output.change_current_state(
                     Some(Mode {
@@ -287,7 +297,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                     event.key_code(),
                     event.state(),
                     0.into(),
-                    InputTime::now(),
+                    event.time() as u32,
                     |_, _, _| FilterResult::Forward,
                 );
             }
@@ -306,7 +316,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                     &MotionEvent {
                         location,
                         serial,
-                        time: event.time(),
+                        time: event.time() as u32,
                     },
                 );
                 pointer.frame(&mut state);
@@ -330,7 +340,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                         button: event.button_code(),
                         state: event.state(),
                         serial,
-                        time: event.time(),
+                        time: event.time() as u32,
                     },
                 );
                 pointer.frame(&mut state);
