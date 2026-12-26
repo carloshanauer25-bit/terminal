@@ -48,3 +48,8 @@ compositor = ["dep:smithay"]
 name = "terminal-compositor"
 path = "src/compositor_main.rs"
 required-features = ["compositor"]
+
+[[bin]]
+name = "terminal-session"
+path = "src/session_main.rs"
+required-features = ["compositor"]
