@@ -460,7 +460,10 @@ fn discover_steam_games(apps: &[DiscoveredApp]) -> Vec<DiscoveredApp> {
         .or_else(|| {
             apps.iter().find(|app| {
                 !app.dbus_activatable
-                    && app.id.to_ascii_lowercase().contains("com.valvesoftware.steam")
+                    && app
+                        .id
+                        .to_ascii_lowercase()
+                        .contains("com.valvesoftware.steam")
             })
         })
         .map(|app| (app.executable.clone(), app.args.clone()))
