@@ -20,16 +20,41 @@ pub struct ExternalWindow {
 pub struct WindowBackend;
 
 impl WindowBackend {
-    pub fn windows(&self) -> &[ExternalWindow] { &[] }
-    pub fn error(&self) -> Option<&str> { None }
-    pub fn backend_name(&self) -> &'static str { "Terminal compositor (not connected)" }
-    pub fn available(&self) -> bool { false }
+    pub fn windows(&self) -> &[ExternalWindow] {
+        &[]
+    }
+
+    pub fn error(&self) -> Option<&str> {
+        None
+    }
+
+    pub fn backend_name(&self) -> &'static str {
+        "Terminal compositor (not connected)"
+    }
+
+    pub fn available(&self) -> bool {
+        false
+    }
+
     pub fn refresh_if_due(&mut self) {}
+
     pub fn refresh_now(&mut self) {}
-    pub fn focus(&self, _id: u64) -> Result<(), String> { Err(no_backend_error()) }
-    pub fn close(&self, _id: u64) -> Result<(), String> { Err(no_backend_error()) }
-    pub fn toggle_fullscreen(&self, _id: u64) -> Result<(), String> { Err(no_backend_error()) }
-    pub fn move_to_workspace(&self, _id: u64, _workspace: usize) -> Result<(), String> { Err(no_backend_error()) }
+
+    pub fn focus(&self, _id: u64) -> Result<(), String> {
+        Err(no_backend_error())
+    }
+
+    pub fn close(&self, _id: u64) -> Result<(), String> {
+        Err(no_backend_error())
+    }
+
+    pub fn toggle_fullscreen(&self, _id: u64) -> Result<(), String> {
+        Err(no_backend_error())
+    }
+
+    pub fn move_to_workspace(&self, _id: u64, _workspace: usize) -> Result<(), String> {
+        Err(no_backend_error())
+    }
 }
 
 fn no_backend_error() -> String {
@@ -45,7 +70,10 @@ mod tests {
         let mut backend = WindowBackend;
         assert!(!backend.available());
         assert!(backend.windows().is_empty());
-        assert_eq!(backend.backend_name(), "Terminal compositor (not connected)");
+        assert_eq!(
+            backend.backend_name(),
+            "Terminal compositor (not connected)"
+        );
         assert!(backend.focus(1).unwrap_err().contains("not connected"));
         backend.refresh_if_due();
         backend.refresh_now();
