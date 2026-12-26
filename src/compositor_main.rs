@@ -1185,6 +1185,16 @@ fn main() -> Result<(), Box<dyn Error>> {
                     Ok(wm) => {
                         compositor.xwm = Some(wm);
                         compositor.xdisplay = Some(display_number);
+                        if let Some(mime_types) = compositor.wayland_clipboard_mime_types.clone() {
+                            if let Some(xwm) = compositor.xwm.as_mut() {
+                                if let Err(error) = xwm.new_selection(
+                                    smithay::wayland::selection::SelectionTarget::Clipboard,
+                                    Some(mime_types),
+                                ) {
+                                    eprintln!("Terminal: failed to synchronize clipboard with XWayland: {error}");
+                                }
+                            }
+                        }
                     }
                     Err(error) => {
                         eprintln!("Terminal: failed to initialize XWayland window manager: {error}")
