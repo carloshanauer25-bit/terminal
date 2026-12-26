@@ -86,6 +86,7 @@ pub struct DiscoveredApp {
     pub source: PathBuf,
     pub category: AppCategory,
     pub keywords: Vec<String>,
+    pub startup_wm_class: Option<String>,
 }
 
 impl DiscoveredApp {
@@ -184,14 +185,44 @@ impl AppRegistry {
         }
     }
 
-    /// Resolve a compositor window PID back to an application launched by this registry.
-    /// This works when the app's GUI process remains in the process group created at launch.
-    #[cfg(unix)]
-    pub fn app_for_process_group(&self, process_group: i32) -> Option<String> {
-        self.processes
+    /// Resolve a native compositor window to an installed or launched app.
+    /// Process-group identity is preferred; desktop-entry identity is the fallback.
+    pub fn app_for_window(
+        &self,
+        process_group: Option<i32>,
+        compositor_app_id: &str,
+    ) -> Option<String> {
+        #[cfg(unix)]
+        if let Some(app_id) = process_group.and_then(|group| {
+            self.processes
+                .iter()
+                .find(|process| process.process_group == Some(group))
+                .map(|process| process.app_id.clone())
+        }) {
+            return Some(app_id);
+        }
+
+        let compositor_app_id = compositor_app_id.trim();
+        if compositor_app_id.is_empty() {
+            return None;
+        }
+        self.apps
             .iter()
-            .find(|process| process.process_group == Some(process_group))
-            .map(|process| process.app_id.clone())
+            .find(|app| {
+                app.startup_wm_class
+                    .as_deref()
+                    .is_some_and(|class| class.eq_ignore_ascii_case(compositor_app_id))
+                    || app
+                        .id
+                        .strip_suffix(".desktop")
+                        .unwrap_or(&app.id)
+                        .eq_ignore_ascii_case(compositor_app_id)
+                    || Path::new(&app.executable)
+                        .file_name()
+                        .and_then(|name| name.to_str())
+                        .is_some_and(|name| name.eq_ignore_ascii_case(compositor_app_id))
+            })
+            .map(|app| app.id.clone())
     }
 
     pub fn refresh(&mut self) {
@@ -499,6 +530,7 @@ fn parse_entry(path: &Path, id: String, desktops: &[&str]) -> Option<DiscoveredA
         source: path.to_path_buf(),
         category,
         keywords,
+        startup_wm_class: values.get("StartupWMClass").cloned(),
     })
 }
 
