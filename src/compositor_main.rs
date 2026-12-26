@@ -301,7 +301,9 @@ fn main() -> Result<(), Box<dyn Error>> {
                 );
             }
             WinitEvent::Input(InputEvent::PointerMotionAbsolute { event, .. }) => {
-                let location = event.position_transformed(output_size);
+                let logical_size: smithay::utils::Size<i32, smithay::utils::Logical> =
+                    (output_size.w, output_size.h).into();
+                let location = event.position_transformed(logical_size);
                 let serial = SERIAL_COUNTER.next_serial();
                 let pointer = state.seat.get_pointer().expect("pointer capability");
                 let focus = state
