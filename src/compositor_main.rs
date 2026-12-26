@@ -316,7 +316,13 @@ impl XdgShellHandler for Compositor {
     }
 
     fn maximize_request(&mut self, surface: ToplevelSurface) {
-        self.handle_surface_window_command("maximize", &surface);
+        let maximized = self
+            .window_id_for_surface(surface.wl_surface())
+            .and_then(|id| self.windows.get(&id))
+            .is_some_and(|managed| managed.maximized);
+        if !maximized {
+            self.handle_surface_window_command("maximize", &surface);
+        }
     }
 
     fn unmaximize_request(&mut self, surface: ToplevelSurface) {
@@ -334,7 +340,13 @@ impl XdgShellHandler for Compositor {
         surface: ToplevelSurface,
         _output: Option<smithay::reexports::wayland_server::protocol::wl_output::WlOutput>,
     ) {
-        self.handle_surface_window_command("fullscreen", &surface);
+        let fullscreen = self
+            .window_id_for_surface(surface.wl_surface())
+            .and_then(|id| self.windows.get(&id))
+            .is_some_and(|managed| managed.fullscreen);
+        if !fullscreen {
+            self.handle_surface_window_command("fullscreen", &surface);
+        }
     }
 
     fn unfullscreen_request(&mut self, surface: ToplevelSurface) {
@@ -348,7 +360,13 @@ impl XdgShellHandler for Compositor {
     }
 
     fn minimize_request(&mut self, surface: ToplevelSurface) {
-        self.handle_surface_window_command("minimize", &surface);
+        let minimized = self
+            .window_id_for_surface(surface.wl_surface())
+            .and_then(|id| self.windows.get(&id))
+            .is_some_and(|managed| managed.minimized);
+        if !minimized {
+            self.handle_surface_window_command("minimize", &surface);
+        }
     }
 
     fn new_popup(&mut self, _surface: PopupSurface, _positioner: PositionerState) {}
