@@ -13,7 +13,7 @@ use std::{
 
 use smithay::{
     backend::{
-        input::{InputEvent, InputTime, KeyboardKeyEvent},
+        input::{AbsolutePositionEvent, Event, InputEvent, InputTime, KeyboardKeyEvent, PointerButtonEvent},
         renderer::{
             Color32F, Frame, Renderer,
             element::{
@@ -25,7 +25,7 @@ use smithay::{
         },
         winit::{self, WinitEvent},
     },
-    input::{Seat, SeatHandler, SeatState, keyboard::FilterResult},
+    input::{Seat, SeatHandler, SeatState, keyboard::FilterResult, pointer::{ButtonEvent, MotionEvent}},
     reexports::{
         wayland_protocols::xdg::shell::server::xdg_toplevel,
         wayland_server::{
@@ -191,6 +191,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     };
 
     let keyboard = state.seat.add_keyboard(Default::default(), 200, 200)?;
+    state.seat.add_pointer();
     let listener = ListeningSocket::bind("terminal-wayland")?;
     let socket_name = listener
         .socket_name()
@@ -233,6 +234,7 @@ fn main() -> Result<(), Box<dyn Error>> {
 
     loop {
         let mut close_requested = false;
+        let output_size = backend.window_size();
         let status = winit.dispatch_new_events(|event| match event {
             WinitEvent::CloseRequested => close_requested = true,
             WinitEvent::Resized { size, .. } => {
@@ -253,10 +255,48 @@ fn main() -> Result<(), Box<dyn Error>> {
                     |_, _, _| FilterResult::Forward,
                 );
             }
-            WinitEvent::Input(InputEvent::PointerMotionAbsolute { .. }) => {
-                if let Some(surface) = state.xdg_shell_state.toplevel_surfaces().first().cloned() {
-                    keyboard.set_focus(&mut state, Some(surface.wl_surface().clone()), 0.into());
+            WinitEvent::Input(InputEvent::PointerMotionAbsolute { event, .. }) => {
+                let location = event.position_transformed(output_size);
+                let serial = SERIAL_COUNTER.next_serial();
+                let pointer = state.seat.get_pointer().expect("pointer capability");
+                let focus = state
+                    .xdg_shell_state
+                    .toplevel_surfaces()
+                    .first()
+                    .map(|surface| (surface.wl_surface().clone(), location));
+                pointer.motion(
+                    &mut state,
+                    focus,
+                    &MotionEvent {
+                        location,
+                        serial,
+                        time: event.time(),
+                    },
+                );
+                pointer.frame(&mut state);
+            }
+            WinitEvent::Input(InputEvent::PointerButton { event, .. }) => {
+                let pointer = state.seat.get_pointer().expect("pointer capability");
+                let serial = SERIAL_COUNTER.next_serial();
+                if event.state() == smithay::backend::input::ButtonState::Pressed {
+                    if let Some(surface) = state.xdg_shell_state.toplevel_surfaces().first() {
+                        keyboard.set_focus(
+                            &mut state,
+                            Some(surface.wl_surface().clone()),
+                            serial,
+                        );
+                    }
                 }
+                pointer.button(
+                    &mut state,
+                    &ButtonEvent {
+                        button: event.button_code(),
+                        state: event.state(),
+                        serial,
+                        time: event.time(),
+                    },
+                );
+                pointer.frame(&mut state);
             }
             _ => {}
         });
