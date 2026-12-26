@@ -161,6 +161,37 @@ impl Compositor {
         })
     }
 
+    fn unconstrain_popup(&self, popup: &PopupSurface) {
+        let popup_kind = PopupKind::Xdg(popup.clone());
+        let Ok(root_surface) = find_popup_root_surface(&popup_kind) else {
+            return;
+        };
+        let Some(window) = self.space.elements().find(|window| {
+            window
+                .toplevel()
+                .is_some_and(|toplevel| toplevel.wl_surface() == &root_surface)
+        }) else {
+            return;
+        };
+        let Some(window_location) = self.space.element_location(window) else {
+            return;
+        };
+        let window_geometry = window.geometry();
+        let window_global_geometry = Rectangle::new(
+            window_location + window_geometry.loc,
+            window_geometry.size,
+        );
+        let Some(output_mode) = self.output.as_ref().and_then(Output::current_mode) else {
+            return;
+        };
+        let mut target = Rectangle::from_size((output_mode.size.w, output_mode.size.h).into());
+        target.loc -= get_popup_toplevel_coords(&popup_kind);
+        target.loc -= window_global_geometry.loc;
+        popup.with_pending_state(|state| {
+            state.geometry = state.positioner.get_unconstrained_geometry(target);
+        });
+    }
+
     fn handle_surface_window_command(&mut self, command: &str, surface: &ToplevelSurface) {
         let Some(id) = self.window_id_for_surface(surface.wl_surface()) else {
             return;
