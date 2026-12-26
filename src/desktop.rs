@@ -819,9 +819,7 @@ impl TerminalDesktop {
                 ui.horizontal(|ui| {
                     ui.vertical(|ui| {
                         ui.label(RichText::new(&window.title).strong().color(TEXT));
-                        let owner = managed_app
-                            .as_deref()
-                            .unwrap_or(&window.app_id);
+                        let owner = managed_app.as_deref().unwrap_or(&window.app_id);
                         ui.label(
                             RichText::new(format!(
                                 "{} · window {}{}",
@@ -835,7 +833,11 @@ impl TerminalDesktop {
                             .color(MUTED),
                         );
                         if managed_app.is_some() {
-                            ui.label(RichText::new("LAUNCHED BY TERMINAL DESKTOP").size(9.0).color(GREEN));
+                            ui.label(
+                                RichText::new("LAUNCHED BY TERMINAL DESKTOP")
+                                    .size(9.0)
+                                    .color(GREEN),
+                            );
                         }
                     });
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
@@ -858,7 +860,10 @@ impl TerminalDesktop {
                         ui.menu_button("Move to", |ui| {
                             for workspace in 1..=self.workspace_count {
                                 if ui.button(format!("Workspace {workspace}")).clicked() {
-                                    if let Err(error) = self.window_backend.move_to_workspace(window.id, workspace) {
+                                    if let Err(error) = self
+                                        .window_backend
+                                        .move_to_workspace(window.id, workspace)
+                                    {
                                         self.discovery_errors.push(error);
                                     }
                                     ui.close();
