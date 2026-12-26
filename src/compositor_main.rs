@@ -6,6 +6,9 @@
 
 use std::{
     error::Error,
+    io::{Read, Write},
+    os::unix::{net::{UnixListener, UnixStream}, process::CommandExt},
+    path::PathBuf,
     process::{Child, Command},
     sync::Arc,
     time::Instant,
@@ -174,11 +177,15 @@ impl SeatHandler for Compositor {
 smithay::delegate_dispatch2!(Compositor);
 
 fn main() -> Result<(), Box<dyn Error>> {
-    let command: Vec<_> = std::env::args_os().skip(1).collect();
-    if command.is_empty() {
-        eprintln!("Usage: terminal-compositor -- <graphical-app> [arguments...]");
-        eprintln!("Starts Terminal's nested Wayland compositor and launches the app inside it.");
-        return Ok(());
+    let initial_command: Vec<_> = std::env::args_os().skip(1).collect();
+    let runtime_dir = std::env::var_os("XDG_RUNTIME_DIR")
+        .map(PathBuf::from)
+        .ok_or("XDG_RUNTIME_DIR is required to run the nested compositor")?;
+    let control_path = runtime_dir.join("terminal-compositor-control");
+    if UnixStream::connect(&control_path).is_err() {
+        let _ = std::fs::remove_file(&control_path);
+    } else {
+        return Err("Terminal compositor is already running".into());
     }
 
     let mut display: Display<Compositor> = Display::new()?;
@@ -213,6 +220,11 @@ fn main() -> Result<(), Box<dyn Error>> {
         std::env::set_var("WAYLAND_DISPLAY", &socket_name);
     }
 
+    let control_listener = UnixListener::bind(&control_path)?;
+    control_listener.set_nonblocking(true)?;
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::set_permissions(&control_path, std::fs::Permissions::from_mode(0o600))?;
+
     let (mut backend, mut winit) = winit::init::<GlesRenderer>()?;
     let mode = Mode {
         size: backend.window_size(),
@@ -239,7 +251,10 @@ fn main() -> Result<(), Box<dyn Error>> {
 
     let mut clients = Vec::new();
     let start_time = Instant::now();
-    let mut child: Child = Command::new(&command[0]).args(&command[1..]).spawn()?;
+    let mut children = Vec::new();
+    if !initial_command.is_empty() {
+        children.push(spawn_application(&initial_command[0], &initial_command[1..])?);
+    }
 
     loop {
         let mut close_requested = false;
@@ -317,6 +332,18 @@ fn main() -> Result<(), Box<dyn Error>> {
             break;
         }
 
+        loop {
+            match control_listener.accept() {
+                Ok((mut stream, _)) => {
+                    handle_launch_request(&mut stream, &mut children);
+                }
+                Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => break,
+                Err(error) => return Err(error.into()),
+            }
+        }
+
+        children.retain_mut(|child| !matches!(child.try_wait(), Ok(Some(_)) | Err(_)));
+
         let size = backend.window_size();
         let damage = Rectangle::from_size(size);
         {
@@ -361,13 +388,70 @@ fn main() -> Result<(), Box<dyn Error>> {
         }
 
         backend.submit(Some(&[damage]))?;
-        if child.try_wait()?.is_some() {
-            break;
-        }
     }
 
-    let _ = child.kill();
+    for child in &mut children {
+        let _ = child.kill();
+    }
+    let _ = std::fs::remove_file(&control_path);
     Ok(())
+}
+
+fn spawn_application(
+    executable: &std::ffi::OsStr,
+    arguments: &[std::ffi::OsString],
+) -> std::io::Result<Child> {
+    let mut command = Command::new(executable);
+    command.args(arguments);
+    command.process_group(0);
+    command.spawn()
+}
+
+fn handle_launch_request(stream: &mut UnixStream, children: &mut Vec<Child>) {
+    let result = (|| -> Result<i32, String> {
+        let mut request = String::new();
+        stream.read_to_string(&mut request).map_err(|error| error.to_string())?;
+        let value: serde_json::Value =
+            serde_json::from_str(&request).map_err(|error| error.to_string())?;
+        let executable = value
+            .get("executable")
+            .and_then(serde_json::Value::as_str)
+            .filter(|value| !value.is_empty())
+            .ok_or_else(|| "launch request is missing executable".to_owned())?;
+        let arguments = value
+            .get("args")
+            .and_then(serde_json::Value::as_array)
+            .map(|values| {
+                values
+                    .iter()
+                    .map(|value| {
+                        value
+                            .as_str()
+                            .map(std::ffi::OsString::from)
+                            .ok_or_else(|| "launch arguments must be strings".to_owned())
+                    })
+                    .collect::<Result<Vec<_>, _>>()
+            })
+            .transpose()?
+            .unwrap_or_default();
+        let child = spawn_application(std::ffi::OsStr::new(executable), &arguments)
+            .map_err(|error| error.to_string())?;
+        let process_group = child.id() as i32;
+        children.push(child);
+        Ok(process_group)
+    })();
+
+    let response = match result {
+        Ok(process_group) => serde_json::json!({
+            "ok": true,
+            "process_group": process_group,
+        }),
+        Err(error) => serde_json::json!({
+            "ok": false,
+            "error": error,
+        }),
+    };
+    let _ = stream.write_all(response.to_string().as_bytes());
 }
 
 fn send_frame_callbacks(surface: &wl_surface::WlSurface, time: u32) {
