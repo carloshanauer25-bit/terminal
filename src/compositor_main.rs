@@ -1481,6 +1481,12 @@ fn handle_control_request(
             .get("command")
             .and_then(serde_json::Value::as_str)
             .unwrap_or("launch");
+        if command == "ping" {
+            return Ok(serde_json::json!({
+                "service": "terminal-compositor",
+                "wayland_display": wayland_display.to_string_lossy(),
+            }));
+        }
         if command == "shutdown" {
             state.should_exit = true;
             return Ok(serde_json::json!({ "shutting_down": true }));
