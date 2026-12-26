@@ -122,7 +122,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn runs_a_command_and_receives_its_output() {
-        let mut session = PtySession::spawn("/bin/sh", ["-c", "printf pty-ready"], 80, 24)
+        let session = PtySession::spawn("/bin/sh", ["-c", "printf pty-ready"], 80, 24)
             .expect("spawn shell command");
         let deadline = Instant::now() + Duration::from_secs(3);
         let mut output = Vec::new();

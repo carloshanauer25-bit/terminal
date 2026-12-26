@@ -884,7 +884,10 @@ mod tests {
             "less".to_owned(),
             "git".to_owned(),
         ];
-        assert_eq!(suggest_command_from("sl", candidates), Some("ls".to_owned()));
+        assert_eq!(
+            suggest_command_from("sl", candidates),
+            Some("ls".to_owned())
+        );
     }
 
     #[test]
