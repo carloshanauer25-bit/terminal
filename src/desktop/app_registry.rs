@@ -445,8 +445,142 @@ pub fn discover() -> Vec<DiscoveredApp> {
             }
         }
     }
+apps.extend(discover_steam_games(&apps));
     apps.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
     apps
+}
+
+fn discover_steam_games(apps: &[DiscoveredApp]) -> Vec<DiscoveredApp> {
+    let steam_launcher = apps
+        .iter()
+        .find(|app| {
+            !app.dbus_activatable
+                && (app.name.eq_ignore_ascii_case("steam")
+                    || app.id.to_ascii_lowercase().contains("steam"))
+        })
+        .map(|app| (app.executable.clone(), app.args.clone()))
+        .or_else(|| program_exists("steam").then(|| ("steam".to_owned(), Vec::new())));
+    let Some((executable, launcher_args)) = steam_launcher else {
+        return Vec::new();
+    };
+
+    let mut roots = Vec::new();
+    if let Some(root) = std::env::var_os("STEAM_DIR") {
+        roots.push(PathBuf::from(root));
+    }
+    if let Some(home) = std::env::var_os("HOME") {
+        let home = PathBuf::from(home);
+        roots.extend([
+            home.join(".local/share/Steam"),
+            home.join(".steam/steam"),
+            home.join(".steam/root"),
+            home.join(".var/app/com.valvesoftware.Steam/.local/share/Steam"),
+        ]);
+    }
+
+    let initial_roots = roots.clone();
+    for root in initial_roots {
+        let library_file = root.join("steamapps/libraryfolders.vdf");
+        if let Ok(contents) = fs::read_to_string(library_file) {
+            for (key, value) in parse_key_values(&contents) {
+                if key == "path" || key.parse::<usize>().is_ok() {
+                    roots.push(PathBuf::from(value));
+                }
+            }
+        }
+    }
+
+    let mut seen_roots = HashSet::new();
+    let mut games = Vec::new();
+    let mut seen_ids = HashSet::new();
+    for root in roots {
+        let canonical = root.canonicalize().unwrap_or(root.clone());
+        if !seen_roots.insert(canonical.clone()) {
+            continue;
+        }
+        let steamapps = canonical.join("steamapps");
+        let Ok(entries) = fs::read_dir(&steamapps) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            let Some(filename) = path.file_name().and_then(|name| name.to_str()) else {
+                continue;
+            };
+            if !filename.starts_with("appmanifest_") || !filename.ends_with(".acf") {
+                continue;
+            }
+            let Ok(contents) = fs::read_to_string(&path) else {
+                continue;
+            };
+            let values = parse_key_values(&contents);
+            let Some(app_id) = values.iter().find(|(key, _)| key == "appid").map(|(_, value)| value.clone()) else {
+                continue;
+            };
+            let Some(name) = values.iter().find(|(key, _)| key == "name").map(|(_, value)| value.clone()) else {
+                continue;
+            };
+            if !seen_ids.insert(app_id.clone()) {
+                continue;
+            }
+
+            let mut args = launcher_args.clone();
+            args.extend(["-applaunch".to_owned(), app_id.clone()]);
+            games.push(DiscoveredApp {
+                id: format!("steam:{app_id}"),
+                name,
+                comment: "Installed Steam game".to_owned(),
+                icon: None,
+                executable: executable.clone(),
+                args,
+                source: path,
+                category: AppCategory::Game,
+                keywords: vec!["steam".to_owned(), "game".to_owned()],
+                startup_wm_class: Some(format!("steam_app_{app_id}")),
+                dbus_activatable: false,
+            });
+        }
+    }
+    games
+}
+
+/// Parse the quoted key/value pairs used by Steam's VDF/ACF files.
+fn parse_key_values(contents: &str) -> Vec<(String, String)> {
+    contents
+        .lines()
+        .filter_map(|line| {
+            let line = line.trim();
+            if !line.starts_with('"') {
+                return None;
+            }
+            let mut fields = Vec::new();
+            let mut chars = line.chars().peekable();
+            while chars.peek().is_some() {
+                while chars.peek().is_some_and(|ch| ch.is_whitespace()) {
+                    chars.next();
+                }
+                if chars.next()? != '"' {
+                    break;
+                }
+                let mut field = String::new();
+                let mut escaped = false;
+                for ch in chars.by_ref() {
+                    if escaped {
+                        field.push(ch);
+                        escaped = false;
+                    } else if ch == '\\' {
+                        escaped = true;
+                    } else if ch == '"' {
+                        break;
+                    } else {
+                        field.push(ch);
+                    }
+                }
+                fields.push(field);
+            }
+            (fields.len() >= 2).then(|| (fields[0].clone(), fields[1].clone()))
+        })
+        .collect()
 }
 
 fn data_directories() -> Vec<PathBuf> {
@@ -721,6 +855,25 @@ mod tests {
         assert!(app.dbus_activatable);
         assert!(app.executable.is_empty());
         assert!(app.args.is_empty());
+    }
+
+
+    #[test]
+    fn steam_manifest_parser_reads_app_id_and_game_name() {
+        let values = parse_key_values(
+            "\"AppState\"\n{\n    \"appid\" \"440\"\n    \"name\" \"Team Fortress 2\"\n    \"StateFlags\" \"4\"\n}",
+        );
+        assert!(values.contains(&("appid".into(), "440".into())));
+        assert!(values.contains(&("name".into(), "Team Fortress 2".into())));
+    }
+
+    #[test]
+    fn steam_library_parser_reads_paths_from_old_and_new_formats() {
+        let values = parse_key_values(
+            "\"libraryfolders\"\n{\n    \"0\" \"/home/user/.local/share/Steam\"\n    \"1\"\n    {\n        \"path\" \"/mnt/games/SteamLibrary\"\n    }\n}",
+        );
+        assert!(values.contains(&("0".into(), "/home/user/.local/share/Steam".into())));
+        assert!(values.contains(&("path".into(), "/mnt/games/SteamLibrary".into())));
     }
 
     #[test]
