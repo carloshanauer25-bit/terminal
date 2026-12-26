@@ -1,6 +1,6 @@
 //! Pointer grab used while a client-requested toplevel move is active.
 
-use super::Compositor;
+use super::super::Compositor;
 use smithay::{
     desktop::Window,
     input::pointer::{
