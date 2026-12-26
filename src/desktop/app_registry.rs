@@ -898,6 +898,27 @@ mod tests {
     }
 
     #[test]
+    fn terminal_desktop_entry_is_discovered_for_managed_pty_launch() {
+        let path = std::env::temp_dir().join(format!(
+            "terminal-desktop-tui-{}.desktop",
+            std::process::id()
+        ));
+        fs::write(
+            &path,
+            "[Desktop Entry]\nType=Application\nName=TUI Fixture\nExec=/bin/true --flag\nTerminal=true\n",
+        )
+        .unwrap();
+
+        let app = parse_entry(&path, "org.example.TuiFixture.desktop".into(), &[]).unwrap();
+        let _ = fs::remove_file(&path);
+
+        assert!(app.terminal);
+        assert!(!app.dbus_activatable);
+        assert_eq!(app.executable, "/bin/true");
+        assert_eq!(app.args, ["--flag"]);
+    }
+
+    #[test]
     fn dbus_application_id_maps_to_spec_object_path() {
         assert!(valid_dbus_name("org.example.My-App"));
         assert_eq!(
