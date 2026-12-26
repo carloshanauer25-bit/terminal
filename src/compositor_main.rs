@@ -1524,6 +1524,10 @@ fn handle_window_command(
                 );
             }
             let visible = workspace == state.active_workspace && !minimized;
+            if let Some(surface) = window.x11_surface().cloned() {
+                state.set_x11_maximized(&surface, !maximized)?;
+                return Ok(serde_json::json!({ "id": id, "maximized": !maximized }));
+            }
             let toplevel = window
                 .toplevel()
                 .cloned()
@@ -1588,6 +1592,10 @@ fn handle_window_command(
                 )
             };
             let visible = workspace == state.active_workspace && !minimized;
+            if let Some(surface) = window.x11_surface().cloned() {
+                state.set_x11_fullscreen(&surface, !fullscreen)?;
+                return Ok(serde_json::json!({ "id": id, "fullscreen": !fullscreen }));
+            }
             let toplevel = window
                 .toplevel()
                 .cloned()
@@ -1655,6 +1663,14 @@ fn handle_window_command(
                 .ok_or_else(|| format!("unknown window {id}"))?
                 .window
                 .clone();
+            if let Some(surface) = window.x11_surface() {
+                let mut geometry = surface.geometry();
+                geometry.size = (width, height).into();
+                surface
+                    .configure(geometry)
+                    .map_err(|error| error.to_string())?;
+                return Ok(serde_json::json!({ "id": id, "width": width, "height": height }));
+            }
             let toplevel = window
                 .toplevel()
                 .ok_or_else(|| "window has no Wayland toplevel".to_owned())?;
