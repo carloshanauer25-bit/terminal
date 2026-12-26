@@ -474,7 +474,7 @@ fn handle_launch_request(
             &arguments,
             wayland_display,
         )
-            .map_err(|error| error.to_string())?;
+        .map_err(|error| error.to_string())?;
         let process_group = child.id() as i32;
         children.push(child);
         Ok(process_group)
