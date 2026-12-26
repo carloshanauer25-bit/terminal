@@ -455,7 +455,6 @@ pub fn discover() -> Vec<DiscoveredApp> {
     apps.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
     apps
 }
-
 fn discover_appimages(apps: &[DiscoveredApp]) -> Vec<DiscoveredApp> {
     let mut directories = vec![PathBuf::from("/opt")];
     if let Some(home) = std::env::var_os("HOME") {
@@ -522,22 +521,23 @@ fn collect_appimages(directory: &Path, depth: usize) -> Vec<PathBuf> {
                 continue;
             }
             paths.extend(collect_appimages(&path, depth - 1));
-        } else if path
-            .extension()
-            .and_then(|extension| extension.to_str())
-            .is_some_and(|extension| extension.eq_ignore_ascii_case("AppImage"))
-        {
+        } else if is_appimage_path(&path) {
             paths.push(path);
         }
     }
     paths
 }
 
+fn is_appimage_path(path: &Path) -> bool {
+    path.extension()
+        .and_then(|extension| extension.to_str())
+        .is_some_and(|extension| extension.eq_ignore_ascii_case("AppImage"))
+}
+
 #[cfg(unix)]
 fn is_executable_file(path: &Path) -> bool {
-    fs::metadata(path).is_ok_and(|metadata| {
-        metadata.is_file() && metadata.permissions().mode() & 0o111 != 0
-    })
+    fs::metadata(path)
+        .is_ok_and(|metadata| metadata.is_file() && metadata.permissions().mode() & 0o111 != 0)
 }
 
 #[cfg(not(unix))]
@@ -995,8 +995,12 @@ mod tests {
     #[test]
     fn appimage_extension_is_detected_case_insensitively() {
         let path = Path::new("/home/user/Applications/Example.AppImage");
-        assert_eq!(path.extension().and_then(|value| value.to_str()), Some("AppImage"));
-        assert_eq!(path.file_stem().and_then(|value| value.to_str()), Some("Example"));
+        assert!(is_appimage_path(path));
+        assert!(is_appimage_path(Path::new("/tmp/Example.appimage")));
+        assert_eq!(
+            path.file_stem().and_then(|value| value.to_str()),
+            Some("Example")
+        );
     }
 
     #[test]
