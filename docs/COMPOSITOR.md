@@ -60,3 +60,17 @@ Documentation: https://docs.rs/smithay/
 - First validate the nested backend as an ordinary app; standalone mode must be launched explicitly from a separate TTY/session.
 - Do not call GUI integration complete until native Wayland apps and XWayland apps have been launched, focused, resized, moved between workspaces, and closed under Terminal's compositor.
 - Do not use host-compositor IPC as a fallback for these behaviors.
+
+## Current implementation status
+
+The repository now contains an initial opt-in nested compositor binary, `terminal-compositor`, built on Smithay's Winit/GLES backend. It creates a private Wayland socket, advertises an output, accepts Wayland clients, configures basic xdg-shell toplevels, forwards host keyboard input to the focused first toplevel, composites client surface trees, and sends frame callbacks. It can launch one child application with the compositor's `WAYLAND_DISPLAY`.
+
+Build and launch on a Linux development session:
+
+```sh
+cargo run --features compositor --bin terminal-compositor -- foot
+```
+
+Replace `foot` with an installed Wayland application. The compositor uses `XDG_RUNTIME_DIR` to create its socket. This is an early protocol/rendering proof, not yet a complete desktop compositor.
+
+Not implemented in this bootstrap yet: pointer event forwarding and click-to-focus, window placement/stacking policy, decorations, popups, clipboard correctness, dmabuf import/zero-copy validation, XWayland, app registry integration, shell IPC, multi-window lifecycle controls, and standalone DRM/KMS/libinput session. Do not describe graphical-app support as complete until those capabilities are implemented and runtime-tested.
