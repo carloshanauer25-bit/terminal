@@ -325,18 +325,17 @@ impl XwmHandler for Compositor {
         geometry: Rectangle<i32, Logical>,
         _above: Option<smithay::xwayland::xwm::X11Window>,
     ) {
-        if let Some(window) = self
-            .windows
-            .values()
-            .find(|managed| {
-                managed
-                    .window
-                    .x11_surface()
-                    .is_some_and(|candidate| candidate == &surface)
-            })
-            .map(|managed| managed.window.clone())
-        {
+        if let Some((id, window)) = self.windows.iter().find_map(|(id, managed)| {
+            managed
+                .window
+                .x11_surface()
+                .is_some_and(|candidate| candidate == &surface)
+                .then(|| (*id, managed.window.clone()))
+        }) {
             self.space.map_element(window, geometry.loc, false);
+            if let Some(managed) = self.windows.get_mut(&id) {
+                managed.location = geometry.loc;
+            }
         }
     }
 
