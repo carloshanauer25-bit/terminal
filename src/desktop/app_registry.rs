@@ -453,10 +453,12 @@ apps.extend(discover_steam_games(&apps));
 fn discover_steam_games(apps: &[DiscoveredApp]) -> Vec<DiscoveredApp> {
     let steam_launcher = apps
         .iter()
-        .find(|app| {
-            !app.dbus_activatable
-                && (app.name.eq_ignore_ascii_case("steam")
-                    || app.id.to_ascii_lowercase().contains("steam"))
+        .find(|app| !app.dbus_activatable && app.name.eq_ignore_ascii_case("steam"))
+        .or_else(|| {
+            apps.iter().find(|app| {
+                !app.dbus_activatable
+                    && app.id.to_ascii_lowercase().contains("com.valvesoftware.steam")
+            })
         })
         .map(|app| (app.executable.clone(), app.args.clone()))
         .or_else(|| program_exists("steam").then(|| ("steam".to_owned(), Vec::new())));
