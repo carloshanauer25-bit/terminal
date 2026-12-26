@@ -4,6 +4,7 @@
 //! this compositor's outer development window; child GUI applications connect
 //! to the private socket created here and are rendered as Wayland surfaces.
 
+#[path = "compositor_main/grabs.rs"]
 mod grabs;
 
 use std::{
