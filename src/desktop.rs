@@ -196,6 +196,7 @@ pub struct TerminalDesktop {
     terminal_errors: HashMap<u64, String>,
     app_registry: AppRegistry,
     category_filter: Option<AppCategory>,
+    app_query: String,
     discovery_errors: Vec<String>,
     window_backend: WindowBackend,
 }
@@ -224,6 +225,7 @@ impl TerminalDesktop {
             terminal_errors: HashMap::new(),
             app_registry: AppRegistry::new(),
             category_filter: None,
+            app_query: String::new(),
             discovery_errors: Vec::new(),
             window_backend: WindowBackend::default(),
         }
@@ -561,6 +563,15 @@ impl TerminalDesktop {
             });
         });
         ui.add_space(12.0);
+        ui.horizontal(|ui| {
+            ui.label(RichText::new("Search installed apps").color(MUTED));
+            ui.add(
+                egui::TextEdit::singleline(&mut self.app_query)
+                    .hint_text("Name, description, keyword…")
+                    .desired_width(280.0),
+            );
+        });
+        ui.add_space(8.0);
         ui.horizontal_wrapped(|ui| {
             for app in [DesktopApp::Terminal, DesktopApp::Files, DesktopApp::Steam] {
                 egui::Frame::new()
@@ -627,9 +638,22 @@ impl TerminalDesktop {
             .filter(|app| {
                 self.category_filter
                     .is_none_or(|category| app.category == category)
+                    && app.matches(&self.app_query)
             })
             .cloned()
             .collect::<Vec<_>>();
+        let mut apps = apps;
+        apps.sort_by_key(|app| !self.app_registry.is_favorite(&app.id));
+        if apps.is_empty() {
+            ui.label(
+                RichText::new(if self.app_query.is_empty() {
+                    "No applications in this category."
+                } else {
+                    "No installed applications match your search."
+                })
+                .color(MUTED),
+            );
+        }
         ui.horizontal_wrapped(|ui| {
             for app in apps {
                 let favorite = self.app_registry.is_favorite(&app.id);
