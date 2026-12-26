@@ -1,10 +1,10 @@
-mod grabs;
-
 //! First nested implementation of Terminal's own Wayland compositor.
 //!
 //! This process owns a separate Wayland display. The host compositor only sees
 //! this compositor's outer development window; child GUI applications connect
 //! to the private socket created here and are rendered as Wayland surfaces.
+
+mod grabs;
 
 use std::{
     error::Error,
