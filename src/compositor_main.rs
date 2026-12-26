@@ -324,7 +324,40 @@ impl XwmHandler for Compositor {
         _edges: ResizeEdge,
     ) {
     }
-    fn move_request(&mut self, _xwm: XwmId, _surface: X11Surface, _button: u32) {}
+
+    fn move_request(&mut self, _xwm: XwmId, surface: X11Surface, _button: u32) {
+        let Some(pointer) = self.seat.get_pointer() else {
+            return;
+        };
+        let Some(start_data) = pointer.grab_start_data() else {
+            return;
+        };
+        let Some(window) = self
+            .space
+            .elements()
+            .find(|window| {
+                window
+                    .x11_surface()
+                    .is_some_and(|candidate| candidate == &surface)
+            })
+            .cloned()
+        else {
+            return;
+        };
+        let Some(initial_window_location) = self.space.element_location(&window) else {
+            return;
+        };
+        pointer.set_grab(
+            self,
+            MoveSurfaceGrab {
+                start_data,
+                window,
+                initial_window_location,
+            },
+            SERIAL_COUNTER.next_serial(),
+            Focus::Clear,
+        );
+    }
 }
 
 impl Compositor {
