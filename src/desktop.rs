@@ -253,10 +253,10 @@ impl TerminalDesktop {
                 .window_manager
                 .open_on_workspace(DesktopApp::Terminal, self.active_workspace);
             let args = app.args.iter().map(String::as_str).collect::<Vec<_>>();
-            self.terminal_app_windows.insert(app.id.clone(), window_id);
             match TerminalPane::new_command(&app.executable, &args) {
                 Ok(pane) => {
                     self.terminal_sessions.insert(window_id, pane);
+                    self.terminal_app_windows.insert(app.id.clone(), window_id);
                 }
                 Err(error) => {
                     self.terminal_errors.insert(window_id, error.to_string());
