@@ -87,6 +87,7 @@ use smithay::{
             XdgToplevelSurfaceData,
         },
         shm::{ShmHandler, ShmState},
+        xwayland_keyboard_grab::{XWaylandKeyboardGrabHandler, XWaylandKeyboardGrabState},
         xwayland_shell::{XWaylandShellHandler, XWaylandShellState},
     },
     xwayland::{
@@ -99,6 +100,7 @@ struct Compositor {
     compositor_state: CompositorState,
     xdg_shell_state: XdgShellState,
     xwayland_shell_state: XWaylandShellState,
+    xwayland_keyboard_grab_state: XWaylandKeyboardGrabState,
     xwm: Option<X11Wm>,
     xdisplay: Option<u32>,
     popups: PopupManager,
@@ -239,6 +241,18 @@ impl ClientData for ClientState {
 impl XWaylandShellHandler for Compositor {
     fn xwayland_shell_state(&mut self) -> &mut XWaylandShellState {
         &mut self.xwayland_shell_state
+    }
+}
+
+impl XWaylandKeyboardGrabHandler for Compositor {
+    fn keyboard_focus_for_xsurface(&self, surface: &WlSurface) -> Option<Self::KeyboardFocus> {
+        self.windows.values().find_map(|managed| {
+            managed
+                .window
+                .x11_surface()
+                .filter(|x11_surface| x11_surface.wl_surface() == surface)
+                .map(|_| surface.clone())
+        })
     }
 }
 
@@ -967,6 +981,7 @@ smithay::delegate_shm!(Compositor);
 smithay::delegate_seat!(Compositor);
 smithay::delegate_data_device!(Compositor);
 smithay::delegate_xwayland_shell!(Compositor);
+smithay::delegate_xwayland_keyboard_grab!(Compositor);
 
 fn main() -> Result<(), Box<dyn Error>> {
     let initial_command: Vec<_> = std::env::args_os().skip(1).collect();
@@ -996,6 +1011,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         compositor_state,
         xdg_shell_state: XdgShellState::new::<Compositor>(&display_handle),
         xwayland_shell_state: XWaylandShellState::new::<Compositor>(&display_handle),
+        xwayland_keyboard_grab_state: XWaylandKeyboardGrabState::new::<Compositor>(&display_handle),
         xwm: None,
         xdisplay: None,
         popups: PopupManager::default(),
