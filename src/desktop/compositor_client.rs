@@ -14,7 +14,8 @@ pub fn launch(
 ) -> Result<Option<i32>, String> {
     use std::{
         io::{Read, Write},
-        os::unix::net::{Shutdown, UnixStream},
+        net::Shutdown,
+        os::unix::net::UnixStream,
     };
 
     let socket = control_socket_path()?;
