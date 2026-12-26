@@ -406,6 +406,7 @@ impl XdgShellHandler for Compositor {
 
     fn new_popup(&mut self, surface: PopupSurface, positioner: PositionerState) {
         surface.with_pending_state(|state| {
+            state.geometry = positioner.get_geometry();
             state.positioner = positioner;
         });
         self.unconstrain_popup(&surface);
@@ -436,6 +437,7 @@ impl XdgShellHandler for Compositor {
         token: u32,
     ) {
         surface.with_pending_state(|state| {
+            state.geometry = positioner.get_geometry();
             state.positioner = positioner;
         });
         self.unconstrain_popup(&surface);
