@@ -99,6 +99,8 @@ struct ManagedWindow {
     location: Point<i32, Logical>,
     minimized: bool,
     fullscreen: bool,
+    maximized: bool,
+    restore_geometry: Option<(Point<i32, Logical>, smithay::utils::Size<i32, Logical>)>,
 }
 
 #[derive(Default)]
@@ -140,6 +142,8 @@ impl XdgShellHandler for Compositor {
             location: (offset, offset).into(),
             minimized: false,
             fullscreen: false,
+            maximized: false,
+            restore_geometry: None,
         });
         self.focused_window = Some(id);
     }
@@ -539,7 +543,7 @@ fn handle_window_command(
                 }).unwrap_or_default();
                 serde_json::json!({
                     "id": id, "title": title, "app_id": app_id,
-                    "workspace": managed.workspace, "minimized": managed.minimized, "fullscreen": managed.fullscreen,
+                    "workspace": managed.workspace, "minimized": managed.minimized, "fullscreen": managed.fullscreen, "maximized": managed.maximized,
                     "focused": state.focused_window == Some(*id),
                     "x": managed.location.x, "y": managed.location.y,
                 })
@@ -607,6 +611,40 @@ fn handle_window_command(
             };
             if !minimized && workspace == state.active_workspace { state.space.map_element(window, (x, y), false); }
             Ok(serde_json::json!({ "id": id, "x": x, "y": y }))
+        }
+        "maximize" => {
+            let id = id.ok_or_else(|| "maximize requires a window id".to_owned())?;
+            let window = state.windows.get(&id).ok_or_else(|| format!("unknown window {id}"))?.window.clone();
+            let maximized = state.windows.get(&id).expect("validated window").maximized;
+            let toplevel = window.toplevel().ok_or_else(|| "window has no Wayland toplevel".to_owned())?;
+            if maximized {
+                let restore = state.windows.get_mut(&id).expect("validated window").restore_geometry.take()
+                    .ok_or_else(|| "window has no saved geometry to restore".to_owned())?;
+                let (location, size) = restore;
+                state.windows.get_mut(&id).expect("validated window").maximized = false;
+                state.windows.get_mut(&id).expect("validated window").location = location;
+                toplevel.with_pending_state(|pending| {
+                    pending.states.unset(xdg_toplevel::State::Maximized);
+                    pending.size = Some(size);
+                });
+                state.space.map_element(window, location, true);
+            } else {
+                let output_mode = state.output.as_ref().and_then(Output::current_mode)
+                    .ok_or_else(|| "compositor output has no current mode".to_owned())?;
+                let location = state.space.element_location(&window).unwrap_or((0, 0).into());
+                let size = window.geometry().size;
+                let logical_size = (output_mode.size.w, output_mode.size.h).into();
+                state.windows.get_mut(&id).expect("validated window").restore_geometry = Some((location, size));
+                state.windows.get_mut(&id).expect("validated window").maximized = true;
+                state.windows.get_mut(&id).expect("validated window").location = (0, 0).into();
+                toplevel.with_pending_state(|pending| {
+                    pending.states.set(xdg_toplevel::State::Maximized);
+                    pending.size = Some(logical_size);
+                });
+                state.space.map_element(window, (0, 0), true);
+            }
+            toplevel.send_configure();
+            Ok(serde_json::json!({ "id": id, "maximized": !maximized }))
         }
         "fullscreen" => {
             let id = id.ok_or_else(|| "fullscreen requires a window id".to_owned())?;
