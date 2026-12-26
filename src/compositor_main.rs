@@ -806,6 +806,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             &initial_command[0],
             &initial_command[1..],
             &socket_name,
+            None,
         )?);
     }
 
@@ -984,17 +985,20 @@ fn spawn_application(
     executable: &std::ffi::OsStr,
     arguments: &[std::ffi::OsString],
     wayland_display: &std::ffi::OsStr,
+    x11_display: Option<u32>,
 ) -> std::io::Result<Child> {
     let mut command = Command::new(executable);
     command.args(arguments);
     command
         .env("WAYLAND_DISPLAY", wayland_display)
-        .env("GDK_BACKEND", "wayland")
-        .env("QT_QPA_PLATFORM", "wayland")
-        .env("SDL_VIDEODRIVER", "wayland")
+        .env("GDK_BACKEND", "wayland,x11")
+        .env("QT_QPA_PLATFORM", "wayland;xcb")
+        .env("SDL_VIDEODRIVER", "wayland,x11")
         .env("MOZ_ENABLE_WAYLAND", "1")
-        .env("ELECTRON_OZONE_PLATFORM_HINT", "auto")
-        .env_remove("DISPLAY");
+        .env("ELECTRON_OZONE_PLATFORM_HINT", "auto");
+    if let Some(display) = x11_display {
+        command.env("DISPLAY", format!(":{display}"));
+    }
     command.process_group(0);
     command.spawn()
 }
@@ -1069,6 +1073,7 @@ fn handle_control_request(
                 std::ffi::OsStr::new(executable),
                 &arguments,
                 wayland_display,
+                state.xdisplay,
             )
             .map_err(|error| error.to_string())?;
             let process_group = child.id() as i32;
