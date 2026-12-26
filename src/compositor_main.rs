@@ -185,6 +185,7 @@ impl SeatHandler for Compositor {
 }
 
 smithay::delegate_xdg_shell!(Compositor);
+smithay::delegate_output!(Compositor);
 smithay::delegate_compositor!(Compositor);
 smithay::delegate_shm!(Compositor);
 smithay::delegate_seat!(Compositor);
@@ -253,7 +254,6 @@ fn main() -> Result<(), Box<dyn Error>> {
             subpixel: Subpixel::Unknown,
             make: "Terminal".into(),
             model: "Nested".into(),
-            serial_number: "Unknown".into(),
         },
     );
     let _output_global = output.create_global::<Compositor>(&display_handle);
