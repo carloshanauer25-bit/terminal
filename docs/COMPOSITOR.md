@@ -55,7 +55,7 @@ Documentation: https://docs.rs/smithay/
 
 ## Nested session launcher
 
-The `terminal-session` binary is the first end-to-end session entry point for development. It starts the nested `terminal-compositor`, waits until the compositor control socket and private Wayland socket are ready, then launches `terminal-desktop` with its GUI toolkit backends directed to that private Wayland display. The desktop shell is therefore a Wayland client managed and rendered by Terminal's compositor, rather than a second top-level window on the host desktop.
+The `terminal-session` binary is the first end-to-end session entry point for development. It starts the nested `terminal-compositor`, waits until the compositor control socket and private Wayland socket are ready, then launches `terminal-desktop` with its GUI toolkit backends directed to that private Wayland display. The desktop shell is therefore a Wayland client managed and rendered by Terminal's compositor, rather than a second top-level window on the host desktop. The shell is currently an ordinary compositor-managed toplevel; a dedicated desktop/layer-shell surface and shell-specific placement policy are the next integration step.
 
 Build and run the nested session from a graphical Linux session:
 
