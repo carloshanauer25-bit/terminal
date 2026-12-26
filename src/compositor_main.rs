@@ -124,6 +124,33 @@ impl Compositor {
             .and_then(|window| self.window_id(window))
     }
 
+    fn surface_under(
+        &self,
+        location: Point<f64, Logical>,
+    ) -> Option<(WlSurface, Point<f64, Logical>)> {
+        self.space.elements().rev().find_map(|window| {
+            let window_location = self.space.element_location(window)?;
+            let local_location = location - window_location.to_f64();
+            window
+                .surface_under(local_location, WindowSurfaceType::ALL)
+                .map(|(surface, surface_location)| {
+                    (surface, surface_location.to_f64() + window_location.to_f64())
+                })
+        })
+    }
+
+    fn window_under(&self, location: Point<f64, Logical>) -> Option<Window> {
+        self.space.elements().rev().find_map(|window| {
+            let window_location = self.space.element_location(window)?;
+            window
+                .surface_under(
+                    location - window_location.to_f64(),
+                    WindowSurfaceType::ALL,
+                )
+                .map(|_| window.clone())
+        })
+    }
+
     fn window_id_for_surface(&self, surface: &WlSurface) -> Option<u64> {
         self.windows.iter().find_map(|(id, managed)| {
             managed
@@ -634,11 +661,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                 let serial = SERIAL_COUNTER.next_serial();
                 let pointer = state.seat.get_pointer().expect("pointer capability");
                 state.pointer_location = location;
-                let focus = state
-                    .space
-                    .element_under(location)
-                    .and_then(|(window, _)| window.toplevel())
-                    .map(|toplevel| (toplevel.wl_surface().clone(), location));
+                let focus = state.surface_under(location);
                 pointer.motion(
                     &mut state,
                     focus,
@@ -654,8 +677,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                 let pointer = state.seat.get_pointer().expect("pointer capability");
                 let serial = SERIAL_COUNTER.next_serial();
                 if event.state() == ButtonState::Pressed {
-                    if let Some((window, _)) = state.space.element_under(state.pointer_location) {
-                        let window = window.clone();
+                    if let Some(window) = state.window_under(state.pointer_location) {
                         if let Some(id) = state.window_id(&window) {
                             state.space.raise_element(&window, true);
                             state.focused_window = Some(id);
