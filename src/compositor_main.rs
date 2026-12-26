@@ -46,7 +46,6 @@ use smithay::{
         },
         winit::event_loop::pump_events::PumpStatus,
     },
-    output::{Mode, Output, PhysicalProperties, Subpixel},
     utils::{Rectangle, SERIAL_COUNTER, Serial, Transform},
     wayland::{
         buffer::BufferHandler,
