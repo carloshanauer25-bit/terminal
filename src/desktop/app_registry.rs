@@ -250,9 +250,7 @@ impl AppRegistry {
     /// client is the application's lifetime; until a window is observed, the
     /// status remains LAUNCHED rather than RUNNING.
     fn launch_dbus(&mut self, id: &str) -> Result<(), String> {
-        let bus_name = id
-            .strip_suffix(".desktop")
-            .unwrap_or(id);
+        let bus_name = id.strip_suffix(".desktop").unwrap_or(id);
         if !valid_dbus_name(bus_name) {
             return Err(format!("'{id}' is not a valid D-Bus application ID"));
         }
@@ -717,12 +715,7 @@ mod tests {
         )
         .unwrap();
 
-        let app = parse_entry(
-            &path,
-            "org.example.DBusFixture.desktop".into(),
-            &[],
-        )
-        .unwrap();
+        let app = parse_entry(&path, "org.example.DBusFixture.desktop".into(), &[]).unwrap();
         let _ = fs::remove_file(&path);
 
         assert!(app.dbus_activatable);
@@ -733,7 +726,10 @@ mod tests {
     #[test]
     fn dbus_application_id_maps_to_spec_object_path() {
         assert!(valid_dbus_name("org.example.My-App"));
-        assert_eq!(dbus_object_path("org.example.My-App"), "/org/example/My_App");
+        assert_eq!(
+            dbus_object_path("org.example.My-App"),
+            "/org/example/My_App"
+        );
         assert!(!valid_dbus_name("not-a-dbus-name"));
         assert!(!valid_dbus_name("org.7zip.Archiver"));
     }
