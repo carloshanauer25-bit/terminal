@@ -208,7 +208,7 @@ fn main() -> Result<(), Box<dyn Error>> {
 
     let keyboard = state.seat.add_keyboard(Default::default(), 200, 200)?;
     state.seat.add_pointer();
-    let listener = ListeningSocket::bind("terminal-wayland")?;
+    let listener = ListeningSocket::bind_auto("terminal-wayland", 1..64)?;
     let socket_name = listener
         .socket_name()
         .expect("a named Wayland socket was requested")
