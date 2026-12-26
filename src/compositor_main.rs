@@ -438,7 +438,11 @@ impl XwmHandler for Compositor {
         );
     }
 
-    fn allow_selection_access(&mut self, _xwm: XwmId, selection: smithay::wayland::selection::SelectionTarget) -> bool {
+    fn allow_selection_access(
+        &mut self,
+        _xwm: XwmId,
+        selection: smithay::wayland::selection::SelectionTarget,
+    ) -> bool {
         selection == smithay::wayland::selection::SelectionTarget::Clipboard
             && self.wayland_clipboard_mime_types.is_some()
     }
