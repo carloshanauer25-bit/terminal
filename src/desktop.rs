@@ -260,7 +260,7 @@ impl TerminalDesktop {
         let session = match app {
             DesktopApp::Terminal => Some(TerminalPane::new()),
             DesktopApp::Files => Some(TerminalPane::new_command("yazi", &[])),
-            DesktopApp::Browser | DesktopApp::Settings | DesktopApp::Steam => None,
+            DesktopApp::Steam => None,
         };
         if let Some(session) = session {
             match session {
