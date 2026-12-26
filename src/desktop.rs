@@ -982,7 +982,14 @@ impl TerminalDesktop {
                             }
                             self.window_backend.refresh_now();
                         }
-                        if ui.small_button(if window.maximized { "Unmaximize" } else { "Maximize" }).clicked() {
+                        if ui
+                            .small_button(if window.maximized {
+                                "Unmaximize"
+                            } else {
+                                "Maximize"
+                            })
+                            .clicked()
+                        {
                             if let Err(error) = self.window_backend.toggle_maximize(window.id) {
                                 self.discovery_errors.push(error);
                             }
@@ -1030,9 +1037,11 @@ impl TerminalDesktop {
                 ui.separator();
             }
             ui.label(
-                RichText::new("These are native Wayland windows owned and managed by Terminal's compositor.")
-                    .size(10.0)
-                    .color(MUTED),
+                RichText::new(
+                    "These are native Wayland windows owned and managed by Terminal's compositor.",
+                )
+                .size(10.0)
+                .color(MUTED),
             );
         }
     }
