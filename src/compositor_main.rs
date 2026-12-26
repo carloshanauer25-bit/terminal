@@ -120,6 +120,7 @@ struct Compositor {
     focused_window: Option<u64>,
     next_window_id: u64,
     pointer_location: Point<f64, Logical>,
+    should_exit: bool,
     seat: Seat<Self>,
 }
 
@@ -1127,6 +1128,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         focused_window: None,
         next_window_id: 1,
         pointer_location: (0.0, 0.0).into(),
+        should_exit: false,
         seat,
     };
 
@@ -1238,7 +1240,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         )?);
     }
 
-    loop {
+    'running: loop {
         let output_size = backend.window_size();
         let status = winit.dispatch_new_events(|event| match event {
             WinitEvent::Resized { size, .. } => {
@@ -1326,6 +1328,9 @@ fn main() -> Result<(), Box<dyn Error>> {
                 Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => break,
                 Err(error) => return Err(error.into()),
             }
+        }
+        if state.should_exit {
+            break 'running;
         }
 
         children.retain_mut(|child| !matches!(child.try_wait(), Ok(Some(_)) | Err(_)));
@@ -1476,6 +1481,10 @@ fn handle_control_request(
             .get("command")
             .and_then(serde_json::Value::as_str)
             .unwrap_or("launch");
+        if command == "shutdown" {
+            state.should_exit = true;
+            return Ok(serde_json::json!({ "shutting_down": true }));
+        }
         if command == "launch" {
             let executable = value
                 .get("executable")
