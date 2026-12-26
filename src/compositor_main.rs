@@ -177,10 +177,8 @@ impl Compositor {
             return;
         };
         let window_geometry = window.geometry();
-        let window_global_geometry = Rectangle::new(
-            window_location + window_geometry.loc,
-            window_geometry.size,
-        );
+        let window_global_geometry =
+            Rectangle::new(window_location + window_geometry.loc, window_geometry.size);
         let Some(output_mode) = self.output.as_ref().and_then(Output::current_mode) else {
             return;
         };
