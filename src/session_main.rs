@@ -7,12 +7,12 @@ use std::{
     error::Error,
     ffi::OsString,
     fs,
+    io::{Read, Write},
     os::unix::{
         fs::FileTypeExt,
         net::{Shutdown, UnixStream},
     },
     path::{Path, PathBuf},
-    io::{Read, Write},
     process::{Child, Command, ExitCode},
     thread,
     time::{Duration, Instant},
