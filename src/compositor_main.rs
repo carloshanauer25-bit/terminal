@@ -385,23 +385,25 @@ impl XwmHandler for Compositor {
 }
 
 impl Compositor {
-    fn set_x11_maximized(
-        &mut self,
-        surface: &X11Surface,
-        maximized: bool,
-    ) -> Result<(), String> {
-        let id = self.windows.iter().find_map(|(id, managed)| {
-            managed
-                .window
-                .x11_surface()
-                .is_some_and(|candidate| candidate == surface)
-                .then_some(*id)
-        }).ok_or_else(|| "unknown X11 window".to_owned())?;
+    fn set_x11_maximized(&mut self, surface: &X11Surface, maximized: bool) -> Result<(), String> {
+        let id = self
+            .windows
+            .iter()
+            .find_map(|(id, managed)| {
+                managed
+                    .window
+                    .x11_surface()
+                    .is_some_and(|candidate| candidate == surface)
+                    .then_some(*id)
+            })
+            .ok_or_else(|| "unknown X11 window".to_owned())?;
         let (window, current_location, current_size, already_maximized, fullscreen) = {
             let managed = self.windows.get(&id).expect("validated window");
             (
                 managed.window.clone(),
-                self.space.element_location(&managed.window).unwrap_or(managed.location),
+                self.space
+                    .element_location(&managed.window)
+                    .unwrap_or(managed.location),
                 managed.window.geometry().size,
                 managed.maximized,
                 managed.fullscreen,
@@ -414,10 +416,16 @@ impl Compositor {
             return Ok(());
         }
         if maximized {
-            let mode = self.output.as_ref().and_then(Output::current_mode)
+            let mode = self
+                .output
+                .as_ref()
+                .and_then(Output::current_mode)
                 .ok_or_else(|| "compositor output has no current mode".to_owned())?;
-            surface.set_maximized(true).map_err(|error| error.to_string())?;
-            surface.configure(Rectangle::from_size((mode.size.w, mode.size.h).into()))
+            surface
+                .set_maximized(true)
+                .map_err(|error| error.to_string())?;
+            surface
+                .configure(Rectangle::from_size((mode.size.w, mode.size.h).into()))
                 .map_err(|error| error.to_string())?;
             let managed = self.windows.get_mut(&id).expect("validated window");
             managed.restore_geometry = Some((current_location, current_size));
@@ -427,13 +435,18 @@ impl Compositor {
                 self.space.map_element(window, (0, 0), true);
             }
         } else {
-            let (location, size) = self.windows.get_mut(&id)
+            let (location, size) = self
+                .windows
+                .get_mut(&id)
                 .expect("validated window")
                 .restore_geometry
                 .take()
                 .ok_or_else(|| "X11 window has no saved geometry".to_owned())?;
-            surface.set_maximized(false).map_err(|error| error.to_string())?;
-            surface.configure(Rectangle::new(location, size))
+            surface
+                .set_maximized(false)
+                .map_err(|error| error.to_string())?;
+            surface
+                .configure(Rectangle::new(location, size))
                 .map_err(|error| error.to_string())?;
             let managed = self.windows.get_mut(&id).expect("validated window");
             managed.maximized = false;
@@ -445,18 +458,18 @@ impl Compositor {
         Ok(())
     }
 
-    fn set_x11_fullscreen(
-        &mut self,
-        surface: &X11Surface,
-        fullscreen: bool,
-    ) -> Result<(), String> {
-        let id = self.windows.iter().find_map(|(id, managed)| {
-            managed
-                .window
-                .x11_surface()
-                .is_some_and(|candidate| candidate == surface)
-                .then_some(*id)
-        }).ok_or_else(|| "unknown X11 window".to_owned())?;
+    fn set_x11_fullscreen(&mut self, surface: &X11Surface, fullscreen: bool) -> Result<(), String> {
+        let id = self
+            .windows
+            .iter()
+            .find_map(|(id, managed)| {
+                managed
+                    .window
+                    .x11_surface()
+                    .is_some_and(|candidate| candidate == surface)
+                    .then_some(*id)
+            })
+            .ok_or_else(|| "unknown X11 window".to_owned())?;
         let (window, current_location, current_size, already_fullscreen, maximized) = {
             let managed = self.windows.get(&id).expect("validated window");
             (
@@ -474,10 +487,16 @@ impl Compositor {
             return Ok(());
         }
         if fullscreen {
-            let mode = self.output.as_ref().and_then(Output::current_mode)
+            let mode = self
+                .output
+                .as_ref()
+                .and_then(Output::current_mode)
                 .ok_or_else(|| "compositor output has no current mode".to_owned())?;
-            surface.set_fullscreen(true).map_err(|error| error.to_string())?;
-            surface.configure(Rectangle::from_size((mode.size.w, mode.size.h).into()))
+            surface
+                .set_fullscreen(true)
+                .map_err(|error| error.to_string())?;
+            surface
+                .configure(Rectangle::from_size((mode.size.w, mode.size.h).into()))
                 .map_err(|error| error.to_string())?;
             let managed = self.windows.get_mut(&id).expect("validated window");
             managed.fullscreen_restore_geometry = Some((current_location, current_size));
@@ -487,13 +506,18 @@ impl Compositor {
                 self.space.map_element(window, (0, 0), true);
             }
         } else {
-            let (location, size) = self.windows.get_mut(&id)
+            let (location, size) = self
+                .windows
+                .get_mut(&id)
                 .expect("validated window")
                 .fullscreen_restore_geometry
                 .take()
                 .ok_or_else(|| "X11 window has no saved fullscreen geometry".to_owned())?;
-            surface.set_fullscreen(false).map_err(|error| error.to_string())?;
-            surface.configure(Rectangle::new(location, size))
+            surface
+                .set_fullscreen(false)
+                .map_err(|error| error.to_string())?;
+            surface
+                .configure(Rectangle::new(location, size))
                 .map_err(|error| error.to_string())?;
             let managed = self.windows.get_mut(&id).expect("validated window");
             managed.fullscreen = false;
