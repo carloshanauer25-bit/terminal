@@ -146,6 +146,13 @@ impl XdgShellHandler for Compositor {
             restore_geometry: None,
         });
         self.focused_window = Some(id);
+        if let (Some(keyboard), Some(surface)) = (
+            self.seat.get_keyboard(),
+            self.windows.get(&id).and_then(|managed| managed.window.toplevel())
+                .map(|toplevel| toplevel.wl_surface().clone()),
+        ) {
+            keyboard.set_focus(self, Some(surface), SERIAL_COUNTER.next_serial());
+        }
     }
 
     fn toplevel_destroyed(&mut self, surface: ToplevelSurface) {
@@ -157,6 +164,12 @@ impl XdgShellHandler for Compositor {
             }
             if self.focused_window == Some(id) {
                 self.focused_window = self.space.elements().next_back().map(|window| window.id() as u64);
+                let surface = self.space.elements().next_back()
+                    .and_then(|window| window.toplevel())
+                    .map(|toplevel| toplevel.wl_surface().clone());
+                if let Some(keyboard) = self.seat.get_keyboard() {
+                    keyboard.set_focus(self, surface, SERIAL_COUNTER.next_serial());
+                }
             }
         }
     }
