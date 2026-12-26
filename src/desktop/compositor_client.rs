@@ -1,4 +1,4 @@
-//! Local control client for Terminal's own Wayland compositor.
+//! Local JSON control client for Terminal's own Wayland compositor.
 
 use std::path::PathBuf;
 use std::time::Duration;
@@ -12,20 +12,13 @@ pub fn launch(
     executable: &str,
     arguments: &[String],
 ) -> Result<Option<i32>, String> {
-    use std::{
-        io::{Read, Write},
-        net::Shutdown,
-        os::unix::net::UnixStream,
-    };
-
-    let socket = control_socket_path()?;
-    if UnixStream::connect(&socket).is_err() {
-        let executable = compositor_executable()?;
-        registry.spawn_managed_process("builtin:terminal-compositor", &executable, &[])?;
+    if request("ping", &serde_json::json!({})).is_err() {
+        let executable_path = compositor_executable()?;
+        registry.spawn_managed_process("builtin:terminal-compositor", &executable_path, &[])?;
 
         let mut ready = false;
         for _ in 0..80 {
-            if UnixStream::connect(&socket).is_ok() {
+            if request("ping", &serde_json::json!({})).is_ok() {
                 ready = true;
                 break;
             }
@@ -39,40 +32,12 @@ pub fn launch(
         }
     }
 
-    let mut stream = UnixStream::connect(&socket)
-        .map_err(|error| format!("Could not connect to Terminal compositor: {error}"))?;
-    let request = serde_json::json!({
+    let response = request("launch", &serde_json::json!({
         "app_id": app_id,
         "executable": executable,
         "args": arguments,
-    });
-    stream
-        .write_all(request.to_string().as_bytes())
-        .map_err(|error| format!("Could not send compositor launch request: {error}"))?;
-    stream
-        .shutdown(Shutdown::Write)
-        .map_err(|error| format!("Could not finish compositor launch request: {error}"))?;
-
-    let mut response = String::new();
-    stream
-        .read_to_string(&mut response)
-        .map_err(|error| format!("Could not read compositor launch response: {error}"))?;
-    let response: serde_json::Value = serde_json::from_str(&response)
-        .map_err(|error| format!("Compositor returned an invalid response: {error}"))?;
-    if !response
-        .get("ok")
-        .and_then(serde_json::Value::as_bool)
-        .unwrap_or(false)
-    {
-        return Err(response
-            .get("error")
-            .and_then(serde_json::Value::as_str)
-            .unwrap_or("Compositor rejected the launch request")
-            .to_owned());
-    }
-
-    Ok(response
-        .get("process_group")
+    }))?;
+    Ok(response.get("process_group")
         .and_then(serde_json::Value::as_i64)
         .and_then(|value| i32::try_from(value).ok()))
 }
@@ -88,12 +53,43 @@ pub fn launch(
 }
 
 #[cfg(unix)]
+pub fn request(command: &str, payload: &serde_json::Value) -> Result<serde_json::Value, String> {
+    use std::{io::{Read, Write}, net::Shutdown, os::unix::net::UnixStream};
+
+    let socket = control_socket_path()?;
+    let mut stream = UnixStream::connect(&socket)
+        .map_err(|error| format!("Could not connect to Terminal compositor: {error}"))?;
+    let _ = stream.set_read_timeout(Some(Duration::from_secs(2)));
+    let _ = stream.set_write_timeout(Some(Duration::from_secs(2)));
+
+    let mut request = payload.clone();
+    request["command"] = serde_json::Value::String(command.to_owned());
+    stream.write_all(request.to_string().as_bytes())
+        .map_err(|error| format!("Could not send compositor request: {error}"))?;
+    stream.shutdown(Shutdown::Write)
+        .map_err(|error| format!("Could not finish compositor request: {error}"))?;
+
+    let mut response = String::new();
+    stream.read_to_string(&mut response)
+        .map_err(|error| format!("Could not read compositor response: {error}"))?;
+    let response: serde_json::Value = serde_json::from_str(&response)
+        .map_err(|error| format!("Compositor returned invalid JSON: {error}"))?;
+    if !response.get("ok").and_then(serde_json::Value::as_bool).unwrap_or(false) {
+        return Err(response.get("error").and_then(serde_json::Value::as_str)
+            .unwrap_or("Compositor rejected the request").to_owned());
+    }
+    Ok(response)
+}
+
+#[cfg(not(unix))]
+pub fn request(_command: &str, _payload: &serde_json::Value) -> Result<serde_json::Value, String> {
+    Err("Terminal compositor control is currently supported on Linux/Unix only".to_owned())
+}
+
+#[cfg(unix)]
 fn control_socket_path() -> Result<PathBuf, String> {
-    let runtime_dir = std::env::var_os("XDG_RUNTIME_DIR")
-        .map(PathBuf::from)
-        .ok_or_else(|| {
-            "XDG_RUNTIME_DIR is not set; cannot locate Terminal compositor".to_owned()
-        })?;
+    let runtime_dir = std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from)
+        .ok_or_else(|| "XDG_RUNTIME_DIR is not set; cannot locate Terminal compositor".to_owned())?;
     Ok(runtime_dir.join("terminal-compositor-control"))
 }
 
@@ -107,7 +103,6 @@ fn compositor_executable() -> Result<String, String> {
             return Ok(sibling.to_string_lossy().into_owned());
         }
     }
-
     if let Some(path) = std::env::var_os("PATH") {
         for directory in std::env::split_paths(&path) {
             let candidate = directory.join("terminal-compositor");
@@ -116,9 +111,5 @@ fn compositor_executable() -> Result<String, String> {
             }
         }
     }
-
-    Err(
-        "terminal-compositor was not found beside Terminal Desktop or on PATH. Build both binaries with: cargo build --features compositor --bins"
-            .to_owned(),
-    )
+    Err("terminal-compositor was not found beside Terminal Desktop or on PATH. Build both binaries with: cargo build --features compositor --bins".to_owned())
 }
