@@ -259,8 +259,9 @@ impl TerminalDesktop {
                 .map(|installed| installed.id.clone());
             if let Some(id) = installed_steam {
                 self.launch_discovered_app(&id);
-            } else if let Err(error) =
-                self.app_registry.launch_command("builtin:steam", "steam", &[])
+            } else if let Err(error) = self
+                .app_registry
+                .launch_command("builtin:steam", "steam", &[])
             {
                 self.discovery_errors.push(format!("Steam: {error}"));
             }
