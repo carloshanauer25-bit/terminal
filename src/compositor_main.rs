@@ -556,7 +556,7 @@ impl SeatHandler for Compositor {
         // Keep wl_data_device selection delivery synchronized with keyboard focus.
         // This enables native Wayland clients hosted by Terminal to copy/paste
         // between one another without routing data through a terminal PTY.
-        let client = focused.and_then(Resource::client);
+        let client = focused.and_then(|surface| self.display_handle.get_client(surface.id()).ok());
         set_data_device_focus(&self.display_handle, seat, client);
     }
 
