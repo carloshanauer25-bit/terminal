@@ -13,6 +13,8 @@ pub struct ExternalWindow {
     pub title: String,
     pub app_id: String,
     pub pid: Option<i32>,
+    pub process_group: Option<i32>,
+    pub workspace_id: Option<u64>,
     pub is_focused: bool,
 }
 
@@ -76,6 +78,21 @@ impl WindowBackend {
     pub fn close(&self, id: u64) -> Result<(), String> {
         run_niri_action(&["close-window", "--id", &id.to_string()])
     }
+
+    pub fn toggle_fullscreen(&self, id: u64) -> Result<(), String> {
+        run_niri_action(&["fullscreen-window", "--id", &id.to_string()])
+    }
+
+    pub fn move_to_workspace(&self, id: u64, workspace: usize) -> Result<(), String> {
+        run_niri_action(&[
+            "move-window-to-workspace",
+            "--window-id",
+            &id.to_string(),
+            &workspace.to_string(),
+            "--focus",
+            "false",
+        ])
+    }
 }
 
 fn list_niri_windows() -> Result<Vec<ExternalWindow>, String> {
@@ -119,6 +136,14 @@ fn parse_window_list(value: serde_json::Value) -> Result<Vec<ExternalWindow>, St
                     .get("pid")
                     .and_then(serde_json::Value::as_i64)
                     .and_then(|pid| i32::try_from(pid).ok()),
+                process_group: window
+                    .get("pid")
+                    .and_then(serde_json::Value::as_i64)
+                    .and_then(|pid| i32::try_from(pid).ok())
+                    .and_then(process_group_for_pid),
+                workspace_id: window
+                    .get("workspace_id")
+                    .and_then(serde_json::Value::as_u64),
                 is_focused: window
                     .get("is_focused")
                     .and_then(serde_json::Value::as_bool)
@@ -126,6 +151,12 @@ fn parse_window_list(value: serde_json::Value) -> Result<Vec<ExternalWindow>, St
             })
         })
         .collect())
+}
+
+#[cfg(unix)]
+fn process_group_for_pid(pid: i32) -> Option<i32> {
+    let group = unsafe { libc::getpgid(pid) };
+    (group >= 0).then_some(group)
 }
 
 fn run_niri_action(arguments: &[&str]) -> Result<(), String> {
@@ -157,6 +188,7 @@ mod tests {
                     "title": "Game",
                     "app_id": "steam_app_123",
                     "pid": 9001,
+                    "workspace_id": 3,
                     "is_focused": true
                 }]
             }
@@ -167,6 +199,7 @@ mod tests {
         assert_eq!(windows[0].title, "Game");
         assert_eq!(windows[0].app_id, "steam_app_123");
         assert_eq!(windows[0].pid, Some(9001));
+        assert_eq!(windows[0].workspace_id, Some(3));
         assert!(windows[0].is_focused);
     }
 
@@ -179,6 +212,7 @@ mod tests {
         assert_eq!(windows[0].title, "Untitled window");
         assert_eq!(windows[0].app_id, "unknown");
         assert_eq!(windows[0].pid, None);
+        assert_eq!(windows[0].workspace_id, None);
         assert!(!windows[0].is_focused);
     }
 }
