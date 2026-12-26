@@ -20,11 +20,7 @@ pub fn launch(
     let socket = control_socket_path()?;
     if UnixStream::connect(&socket).is_err() {
         let executable = compositor_executable()?;
-        registry.spawn_managed_process(
-            "builtin:terminal-compositor",
-            &executable,
-            &[],
-        )?;
+        registry.spawn_managed_process("builtin:terminal-compositor", &executable, &[])?;
 
         let mut ready = false;
         for _ in 0..80 {
@@ -94,7 +90,9 @@ pub fn launch(
 fn control_socket_path() -> Result<PathBuf, String> {
     let runtime_dir = std::env::var_os("XDG_RUNTIME_DIR")
         .map(PathBuf::from)
-        .ok_or_else(|| "XDG_RUNTIME_DIR is not set; cannot locate Terminal compositor".to_owned())?;
+        .ok_or_else(|| {
+            "XDG_RUNTIME_DIR is not set; cannot locate Terminal compositor".to_owned()
+        })?;
     Ok(runtime_dir.join("terminal-compositor-control"))
 }
 
