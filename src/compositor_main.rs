@@ -737,17 +737,35 @@ fn main() -> Result<(), Box<dyn Error>> {
                         .space
                         .element_location(window)
                         .unwrap_or((0, 0).into());
-                    render_elements_from_surface_tree(
+                    let toplevel = window
+                        .toplevel()
+                        .expect("mapped Wayland window")
+                        .wl_surface();
+                    let mut elements = render_elements_from_surface_tree(
                         renderer,
-                        window
-                            .toplevel()
-                            .expect("mapped Wayland window")
-                            .wl_surface(),
+                        toplevel,
                         (location.x, location.y),
                         1.0,
                         1.0,
                         Kind::Unspecified,
-                    )
+                    );
+                    for (popup, popup_location) in PopupManager::popups_for_surface(toplevel) {
+                        let popup_offset =
+                            window.geometry().loc + popup_location - popup.geometry().loc;
+                        let mut popup_elements = render_elements_from_surface_tree(
+                            renderer,
+                            popup.wl_surface(),
+                            (
+                                location.x + popup_offset.x,
+                                location.y + popup_offset.y,
+                            ),
+                            1.0,
+                            1.0,
+                            Kind::Unspecified,
+                        );
+                        elements.append(&mut popup_elements);
+                    }
+                    elements
                 })
                 .collect::<Vec<WaylandSurfaceRenderElement<GlesRenderer>>>();
 
@@ -758,10 +776,11 @@ fn main() -> Result<(), Box<dyn Error>> {
 
             for window in state.space.elements() {
                 if let Some(toplevel) = window.toplevel() {
-                    send_frame_callbacks(
-                        toplevel.wl_surface(),
-                        start_time.elapsed().as_millis() as u32,
-                    );
+                    let frame_time = start_time.elapsed().as_millis() as u32;
+                    send_frame_callbacks(toplevel.wl_surface(), frame_time);
+                    for (popup, _) in PopupManager::popups_for_surface(toplevel.wl_surface()) {
+                        send_frame_callbacks(popup.wl_surface(), frame_time);
+                    }
                 }
             }
 
@@ -773,6 +792,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             }
 
             display.dispatch_clients(&mut state)?;
+            state.popups.cleanup();
             display.flush_clients()?;
         }
 
