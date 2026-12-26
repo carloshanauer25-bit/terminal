@@ -39,7 +39,7 @@ use smithay::{
         winit::event_loop::pump_events::PumpStatus,
     },
     output::{Mode, Output, PhysicalProperties, Subpixel},
-    utils::{Rectangle, Serial, Transform},
+    utils::{Rectangle, SERIAL_COUNTER, Serial, Transform},
     wayland::{
         buffer::BufferHandler,
         compositor::{
@@ -279,12 +279,13 @@ fn main() -> Result<(), Box<dyn Error>> {
                 let pointer = state.seat.get_pointer().expect("pointer capability");
                 let serial = SERIAL_COUNTER.next_serial();
                 if event.state() == smithay::backend::input::ButtonState::Pressed {
-                    if let Some(surface) = state.xdg_shell_state.toplevel_surfaces().first() {
-                        keyboard.set_focus(
-                            &mut state,
-                            Some(surface.wl_surface().clone()),
-                            serial,
-                        );
+                    let focused_surface = state
+                        .xdg_shell_state
+                        .toplevel_surfaces()
+                        .first()
+                        .map(|surface| surface.wl_surface().clone());
+                    if let Some(surface) = focused_surface {
+                        keyboard.set_focus(&mut state, Some(surface), serial);
                     }
                 }
                 pointer.button(
