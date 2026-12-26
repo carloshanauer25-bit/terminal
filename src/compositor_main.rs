@@ -190,7 +190,13 @@ fn main() -> Result<(), Box<dyn Error>> {
     if UnixStream::connect(&control_path).is_err() {
         let _ = std::fs::remove_file(&control_path);
     } else {
-        return Err(std::io::Error::new(std::io::ErrorKind::AddrInUse, "Terminal compositor is already running").into());
+        return Err(
+            std::io::Error::new(
+                std::io::ErrorKind::AddrInUse,
+                "Terminal compositor is already running",
+            )
+            .into(),
+        );
     }
 
     let mut display: Display<Compositor> = Display::new()?;
