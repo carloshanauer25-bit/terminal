@@ -494,6 +494,53 @@ impl TerminalDesktop {
             }
         });
 
+        let favorite_apps = self.app_registry.favorites().cloned().collect::<Vec<_>>();
+        if !favorite_apps.is_empty() {
+            ui.add_space(22.0);
+            ui.horizontal(|ui| {
+                ui.label(
+                    RichText::new("YOUR FAVORITES")
+                        .size(11.0)
+                        .strong()
+                        .color(MUTED),
+                );
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    if ui.small_button("Manage apps").clicked() {
+                        self.page = Page::Apps;
+                    }
+                });
+            });
+            ui.add_space(10.0);
+            ui.horizontal_wrapped(|ui| {
+                for app in favorite_apps {
+                    egui::Frame::new()
+                        .fill(SURFACE)
+                        .stroke(egui::Stroke::new(1.0, BORDER))
+                        .corner_radius(egui::CornerRadius::same(12))
+                        .inner_margin(egui::Margin::same(12))
+                        .show(ui, |ui| {
+                            ui.set_min_width(170.0);
+                            ui.label(
+                                RichText::new(app.icon.as_deref().unwrap_or("◇"))
+                                    .size(22.0)
+                                    .color(ACCENT),
+                            );
+                            ui.label(RichText::new(&app.name).strong().color(TEXT));
+                            if !app.comment.is_empty() {
+                                ui.label(
+                                    RichText::new(&app.comment)
+                                        .size(10.0)
+                                        .color(MUTED),
+                                );
+                            }
+                            if ui.button("Launch ↗").clicked() {
+                                self.launch_discovered_app(&app.id);
+                            }
+                        });
+                }
+            });
+        }
+
         ui.add_space(22.0);
         ui.label(
             RichText::new("WINDOW MANAGER")
