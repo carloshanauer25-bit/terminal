@@ -43,7 +43,7 @@ use smithay::{
         winit::{self, WinitEvent},
     },
     desktop::{
-        PopupKeyboardGrab, PopupKind, PopupManager, PopupPointerGrab, Space, SpaceElement, Window,
+        PopupKeyboardGrab, PopupKind, PopupManager, PopupPointerGrab, Space, Window,
         WindowSurfaceType, find_popup_root_surface, get_popup_toplevel_coords,
     },
     input::{
@@ -74,6 +74,7 @@ use smithay::{
             TraversalAction, with_surface_tree_downward,
         },
         output::{OutputHandler, OutputManagerState},
+        seat::WaylandFocus,
         selection::{
             SelectionHandler,
             data_device::{
