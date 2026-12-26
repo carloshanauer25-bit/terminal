@@ -13,7 +13,10 @@ use std::{
 
 use smithay::{
     backend::{
-        input::{AbsolutePositionEvent, Event, InputEvent, InputTime, KeyboardKeyEvent, PointerButtonEvent},
+        input::{
+            AbsolutePositionEvent, ButtonState, Event, InputEvent, InputTime, KeyboardKeyEvent,
+            PointerButtonEvent,
+        },
         renderer::{
             Color32F, Frame, Renderer,
             element::{
@@ -25,7 +28,12 @@ use smithay::{
         },
         winit::{self, WinitEvent},
     },
-    input::{Seat, SeatHandler, SeatState, keyboard::FilterResult, pointer::{ButtonEvent, MotionEvent}},
+    input::{
+        Seat, SeatHandler, SeatState,
+        keyboard::FilterResult,
+        pointer::{ButtonEvent, MotionEvent},
+    },
+    output::{Mode, Output, PhysicalProperties, Subpixel},
     reexports::{
         wayland_protocols::xdg::shell::server::xdg_toplevel,
         wayland_server::{
@@ -46,6 +54,7 @@ use smithay::{
             CompositorClientState, CompositorHandler, CompositorState, SurfaceAttributes,
             TraversalAction, with_surface_tree_downward,
         },
+        output::{OutputHandler, OutputManagerState},
         selection::{
             SelectionHandler,
             data_device::{DataDeviceHandler, DataDeviceState, WaylandDndGrabHandler},
@@ -53,7 +62,6 @@ use smithay::{
         shell::xdg::{
             PopupSurface, PositionerState, ToplevelSurface, XdgShellHandler, XdgShellState,
         },
-        output::{OutputHandler, OutputManagerState},
         shm::{ShmHandler, ShmState},
     },
 };
@@ -186,7 +194,9 @@ fn main() -> Result<(), Box<dyn Error>> {
         shm_state,
         seat_state,
         data_device_state: DataDeviceState::new::<Compositor>(&display_handle),
-        output_manager_state: OutputManagerState::new_with_xdg_output::<Compositor>(&display_handle),
+        output_manager_state: OutputManagerState::new_with_xdg_output::<Compositor>(
+            &display_handle,
+        ),
         seat,
     };
 
@@ -239,7 +249,10 @@ fn main() -> Result<(), Box<dyn Error>> {
             WinitEvent::CloseRequested => close_requested = true,
             WinitEvent::Resized { size, .. } => {
                 output.change_current_state(
-                    Some(Mode { size, refresh: 60_000 }),
+                    Some(Mode {
+                        size,
+                        refresh: 60_000,
+                    }),
                     None,
                     None,
                     None,
@@ -278,7 +291,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             WinitEvent::Input(InputEvent::PointerButton { event, .. }) => {
                 let pointer = state.seat.get_pointer().expect("pointer capability");
                 let serial = SERIAL_COUNTER.next_serial();
-                if event.state() == smithay::backend::input::ButtonState::Pressed {
+                if event.state() == ButtonState::Pressed {
                     let focused_surface = state
                         .xdg_shell_state
                         .toplevel_surfaces()
