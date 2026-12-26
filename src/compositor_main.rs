@@ -43,7 +43,7 @@ use smithay::{
         winit::{self, WinitEvent},
     },
     desktop::{
-        PopupKeyboardGrab, PopupKind, PopupManager, PopupPointerGrab, Space, Window,
+        PopupKeyboardGrab, PopupKind, PopupManager, PopupPointerGrab, Space, SpaceElement, Window,
         WindowSurfaceType, find_popup_root_surface, get_popup_toplevel_coords,
     },
     input::{
@@ -53,6 +53,7 @@ use smithay::{
     },
     output::{Mode, Output, PhysicalProperties, Subpixel},
     reexports::{
+        calloop::EventLoop,
         wayland_protocols::xdg::shell::server::xdg_toplevel,
         wayland_server::{
             Client, Display, ListeningSocket, Resource,
@@ -67,6 +68,7 @@ use smithay::{
     utils::{Logical, Point, Rectangle, SERIAL_COUNTER, Serial, Transform},
     wayland::{
         buffer::BufferHandler,
+        xwayland_shell::{XWaylandShellHandler, XWaylandShellState},
         compositor::with_states,
         compositor::{
             CompositorClientState, CompositorHandler, CompositorState, SurfaceAttributes,
@@ -86,11 +88,15 @@ use smithay::{
         },
         shm::{ShmHandler, ShmState},
     },
+    xwayland::{X11Surface, X11Wm, XWayland, XWaylandEvent, XwmHandler, xwm::{Reorder, ResizeEdge, XwmId}},
 };
 
 struct Compositor {
     compositor_state: CompositorState,
     xdg_shell_state: XdgShellState,
+    xwayland_shell_state: XWaylandShellState,
+    xwm: Option<X11Wm>,
+    xdisplay: Option<u32>,
     popups: PopupManager,
     shm_state: ShmState,
     seat_state: SeatState<Self>,
@@ -602,6 +608,9 @@ fn main() -> Result<(), Box<dyn Error>> {
     let mut state = Compositor {
         compositor_state,
         xdg_shell_state: XdgShellState::new::<Compositor>(&display_handle),
+        xwayland_shell_state: XWaylandShellState::new::<Compositor>(&display_handle),
+        xwm: None,
+        xdisplay: None,
         popups: PopupManager::default(),
         shm_state,
         seat_state,
@@ -660,6 +669,29 @@ fn main() -> Result<(), Box<dyn Error>> {
     output.set_preferred(mode);
 
     let mut clients = Vec::new();
+    let mut calloop: EventLoop<'static, Compositor> = EventLoop::try_new()?;
+    let calloop_handle = calloop.handle();
+    let (xwayland, xwayland_client) = XWayland::spawn(
+        &display_handle,
+        None,
+        std::iter::empty::<(String, String)>(),
+        true,
+        std::process::Stdio::null(),
+        std::process::Stdio::null(),
+        |_| (),
+    )?;
+    calloop_handle.insert_source(xwayland, move |event, _, compositor| match event {
+        XWaylandEvent::Ready { x11_socket, display_number } => {
+            match X11Wm::start_wm(calloop_handle.clone(), x11_socket, xwayland_client.clone()) {
+                Ok(wm) => {
+                    compositor.xwm = Some(wm);
+                    compositor.xdisplay = Some(display_number);
+                }
+                Err(error) => eprintln!("Terminal: failed to initialize XWayland window manager: {error}"),
+            }
+        }
+        XWaylandEvent::Error => eprintln!("Terminal: XWayland failed to start"),
+    })?;
     let start_time = Instant::now();
     let mut children = Vec::new();
     if !initial_command.is_empty() {
@@ -746,6 +778,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         if matches!(status, PumpStatus::Exit(_)) {
             break;
         }
+        calloop.dispatch(std::time::Duration::ZERO, &mut state)?;
 
         loop {
             match control_listener.accept() {
