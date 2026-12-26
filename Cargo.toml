@@ -35,5 +35,15 @@ rio-vt = { version = "=0.5.32", default-features = false }
 eframe = "=0.38.1"
 libc = "0.2"
 serde_json = "1"
+smithay = { version = "=0.7.1", optional = true, default-features = false, features = ["backend_winit", "renderer_gl", "wayland_frontend"] }
 
 [dev-dependencies]
+
+[features]
+default = []
+compositor = ["dep:smithay"]
+
+[[bin]]
+name = "terminal-compositor"
+path = "src/compositor_main.rs"
+required-features = ["compositor"]
