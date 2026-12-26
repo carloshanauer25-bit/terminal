@@ -4,8 +4,10 @@
 //! this compositor's outer development window; child GUI applications connect
 //! to the private socket created here and are rendered as Wayland surfaces.
 
-#[path = "compositor_main/grabs.rs"]
-mod grabs;
+#[path = "compositor_main/grabs/move_grab.rs"]
+mod move_grab;
+#[path = "compositor_main/grabs/resize_grab.rs"]
+mod resize_grab;
 
 use std::{
     error::Error,
@@ -21,7 +23,8 @@ use std::{
     time::Instant,
 };
 
-use grabs::{move_grab::MoveSurfaceGrab, resize_grab::ResizeSurfaceGrab};
+use move_grab::MoveSurfaceGrab;
+use resize_grab::ResizeSurfaceGrab;
 use smithay::{
     backend::{
         input::{
@@ -429,7 +432,7 @@ impl CompositorHandler for Compositor {
             window.on_commit();
         }
         if let Some((window, location)) =
-            grabs::resize_grab::handle_commit(&mut self.space, surface)
+            resize_grab::handle_commit(&mut self.space, surface)
         {
             if let Some(id) = self.window_id(&window) {
                 if let Some(managed) = self.windows.get_mut(&id) {
