@@ -909,7 +909,7 @@ impl TerminalDesktop {
         if !self.window_backend.available() {
             ui.label(
                 RichText::new(
-                    "Terminal's native Wayland window-management connection is being implemented. Host compositor windows are intentionally not adopted.",
+                    "Native apps are hosted by Terminal's own compositor. The desktop shell's window list and controls are still being connected.",
                 )
                 .color(MUTED),
             );
@@ -917,7 +917,7 @@ impl TerminalDesktop {
             ui.colored_label(Color32::LIGHT_RED, error);
         } else if self.window_backend.windows().is_empty() {
             ui.label(
-                RichText::new("No Terminal-managed GUI windows yet. The compositor server is the next integration milestone.")
+                RichText::new("No Terminal-managed windows are currently reported to the desktop shell.")
                     .color(MUTED),
             );
         } else {
