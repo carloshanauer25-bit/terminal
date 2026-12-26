@@ -2,7 +2,7 @@
 
 use std::cell::RefCell;
 
-use super::super::Compositor;
+use super::Compositor;
 use smithay::{
     desktop::{Space, Window},
     input::pointer::{
