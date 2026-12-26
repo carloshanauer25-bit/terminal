@@ -925,7 +925,9 @@ fn handle_window_command(
                 )
             };
             if fullscreen {
-                return Err("cannot change maximize state while the window is fullscreen".to_owned());
+                return Err(
+                    "cannot change maximize state while the window is fullscreen".to_owned(),
+                );
             }
             let visible = workspace == state.active_workspace && !minimized;
             let toplevel = window
