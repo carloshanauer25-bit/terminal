@@ -526,6 +526,7 @@ fn handle_window_command(
 ) -> Result<serde_json::Value, String> {
     let id = request.get("id").and_then(serde_json::Value::as_u64);
     match command {
+        "ping" => Ok(serde_json::json!({ "service": "terminal-compositor", "protocol": 1 })),
         "list" => {
             let mut windows = state.windows.iter().map(|(id, managed)| {
                 let (title, app_id) = managed.window.toplevel().map(|toplevel| {
