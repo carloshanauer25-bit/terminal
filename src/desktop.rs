@@ -817,7 +817,10 @@ impl TerminalDesktop {
         ui.add_space(8.0);
         if !self.window_backend.available() {
             ui.label(
-                RichText::new("The current development window adapter is unavailable in this session.").color(MUTED),
+                RichText::new(
+                    "The current development window adapter is unavailable in this session.",
+                )
+                .color(MUTED),
             );
         } else if let Some(error) = self.window_backend.error() {
             ui.colored_label(Color32::LIGHT_RED, error);
@@ -841,7 +844,8 @@ impl TerminalDesktop {
                                 "{} · window {}{}",
                                 owner,
                                 window.id,
-                                window.workspace_id
+                                window
+                                    .workspace_id
                                     .map(|workspace| format!(" · workspace id {workspace}"))
                                     .unwrap_or_default()
                             ))
@@ -876,9 +880,8 @@ impl TerminalDesktop {
                         ui.menu_button("Move to", |ui| {
                             for workspace in 1..=self.workspace_count {
                                 if ui.button(format!("Workspace {workspace}")).clicked() {
-                                    if let Err(error) = self
-                                        .window_backend
-                                        .move_to_workspace(window.id, workspace)
+                                    if let Err(error) =
+                                        self.window_backend.move_to_workspace(window.id, workspace)
                                     {
                                         self.discovery_errors.push(error);
                                     }
