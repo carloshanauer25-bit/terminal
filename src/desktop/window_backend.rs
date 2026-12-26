@@ -36,7 +36,11 @@ impl WindowBackend {
 
     /// Human-readable description of the currently available adapter.
     pub fn backend_name(&self) -> &'static str {
-        if self.available() { "Development window adapter" } else { "No window adapter" }
+        if self.available() {
+            "Development window adapter"
+        } else {
+            "No window adapter"
+        }
     }
 
     pub fn available(&self) -> bool {
