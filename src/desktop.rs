@@ -243,9 +243,19 @@ impl TerminalDesktop {
         // External GUI applications belong to the system compositor, not to a
         // fake internal egui window. They still share the registry supervisor.
         if app == DesktopApp::Steam {
-            if let Err(error) = self
+            let installed_steam = self
                 .app_registry
-                .launch_command("builtin:steam", "steam", &[])
+                .apps()
+                .iter()
+                .find(|installed| {
+                    installed.name.eq_ignore_ascii_case("steam")
+                        || installed.id.to_ascii_lowercase().contains("steam")
+                })
+                .map(|installed| installed.id.clone());
+            if let Some(id) = installed_steam {
+                self.launch_discovered_app(&id);
+            } else if let Err(error) =
+                self.app_registry.launch_command("builtin:steam", "steam", &[])
             {
                 self.discovery_errors.push(format!("Steam: {error}"));
             }
