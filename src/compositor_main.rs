@@ -864,12 +864,8 @@ fn main() -> Result<(), Box<dyn Error>> {
                         if let Some(id) = state.window_id(&window) {
                             state.space.raise_element(&window, true);
                             state.focused_window = Some(id);
-                            if let Some(surface) = window
-                                .toplevel()
-                                .map(|toplevel| toplevel.wl_surface().clone())
-                            {
-                                keyboard.set_focus(&mut state, Some(surface), serial);
-                            }
+                            let surface = window.wl_surface().map(|surface| surface.into_owned());
+                            keyboard.set_focus(&mut state, surface, serial);
                         }
                     }
                 }
@@ -921,19 +917,19 @@ fn main() -> Result<(), Box<dyn Error>> {
                         .space
                         .element_location(window)
                         .unwrap_or((0, 0).into());
-                    let toplevel = window
-                        .toplevel()
-                        .expect("mapped Wayland window")
-                        .wl_surface();
+                    let Some(surface) = window.wl_surface() else {
+                        return Vec::new();
+                    };
+                    let surface = surface.as_ref();
                     let mut elements = render_elements_from_surface_tree(
                         renderer,
-                        toplevel,
+                        surface,
                         (location.x, location.y),
                         1.0,
                         1.0,
                         Kind::Unspecified,
                     );
-                    for (popup, popup_location) in PopupManager::popups_for_surface(toplevel) {
+                    for (popup, popup_location) in PopupManager::popups_for_surface(surface) {
                         let popup_offset =
                             window.geometry().loc + popup_location - popup.geometry().loc;
                         let mut popup_elements = render_elements_from_surface_tree(
@@ -956,10 +952,11 @@ fn main() -> Result<(), Box<dyn Error>> {
             frame.finish()?;
 
             for window in state.space.elements() {
-                if let Some(toplevel) = window.toplevel() {
+                if let Some(surface) = window.wl_surface() {
+                    let surface = surface.as_ref();
                     let frame_time = start_time.elapsed().as_millis() as u32;
-                    send_frame_callbacks(toplevel.wl_surface(), frame_time);
-                    for (popup, _) in PopupManager::popups_for_surface(toplevel.wl_surface()) {
+                    send_frame_callbacks(surface, frame_time);
+                    for (popup, _) in PopupManager::popups_for_surface(surface) {
                         send_frame_callbacks(popup.wl_surface(), frame_time);
                     }
                 }
