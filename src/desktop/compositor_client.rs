@@ -32,12 +32,16 @@ pub fn launch(
         }
     }
 
-    let response = request("launch", &serde_json::json!({
-        "app_id": app_id,
-        "executable": executable,
-        "args": arguments,
-    }))?;
-    Ok(response.get("process_group")
+    let response = request(
+        "launch",
+        &serde_json::json!({
+            "app_id": app_id,
+            "executable": executable,
+            "args": arguments,
+        }),
+    )?;
+    Ok(response
+        .get("process_group")
         .and_then(serde_json::Value::as_i64)
         .and_then(|value| i32::try_from(value).ok()))
 }
@@ -54,7 +58,11 @@ pub fn launch(
 
 #[cfg(unix)]
 pub fn request(command: &str, payload: &serde_json::Value) -> Result<serde_json::Value, String> {
-    use std::{io::{Read, Write}, net::Shutdown, os::unix::net::UnixStream};
+    use std::{
+        io::{Read, Write},
+        net::Shutdown,
+        os::unix::net::UnixStream,
+    };
 
     let socket = control_socket_path()?;
     let mut stream = UnixStream::connect(&socket)
@@ -65,22 +73,34 @@ pub fn request(command: &str, payload: &serde_json::Value) -> Result<serde_json:
     let mut request = payload.clone();
     request["command"] = serde_json::Value::String(command.to_owned());
     request["protocol"] = serde_json::json!(1);
-    stream.write_all(request.to_string().as_bytes())
+    stream
+        .write_all(request.to_string().as_bytes())
         .map_err(|error| format!("Could not send compositor request: {error}"))?;
-    stream.shutdown(Shutdown::Write)
+    stream
+        .shutdown(Shutdown::Write)
         .map_err(|error| format!("Could not finish compositor request: {error}"))?;
 
     let mut response = String::new();
-    stream.read_to_string(&mut response)
+    stream
+        .read_to_string(&mut response)
         .map_err(|error| format!("Could not read compositor response: {error}"))?;
     let response: serde_json::Value = serde_json::from_str(&response)
         .map_err(|error| format!("Compositor returned invalid JSON: {error}"))?;
     if response.get("protocol").and_then(serde_json::Value::as_u64) != Some(1) {
-        return Err("Terminal compositor returned an unsupported control protocol version".to_owned());
+        return Err(
+            "Terminal compositor returned an unsupported control protocol version".to_owned(),
+        );
     }
-    if !response.get("ok").and_then(serde_json::Value::as_bool).unwrap_or(false) {
-        return Err(response.get("error").and_then(serde_json::Value::as_str)
-            .unwrap_or("Compositor rejected the request").to_owned());
+    if !response
+        .get("ok")
+        .and_then(serde_json::Value::as_bool)
+        .unwrap_or(false)
+    {
+        return Err(response
+            .get("error")
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or("Compositor rejected the request")
+            .to_owned());
     }
     Ok(response)
 }
@@ -92,8 +112,11 @@ pub fn request(_command: &str, _payload: &serde_json::Value) -> Result<serde_jso
 
 #[cfg(unix)]
 fn control_socket_path() -> Result<PathBuf, String> {
-    let runtime_dir = std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from)
-        .ok_or_else(|| "XDG_RUNTIME_DIR is not set; cannot locate Terminal compositor".to_owned())?;
+    let runtime_dir = std::env::var_os("XDG_RUNTIME_DIR")
+        .map(PathBuf::from)
+        .ok_or_else(|| {
+            "XDG_RUNTIME_DIR is not set; cannot locate Terminal compositor".to_owned()
+        })?;
     Ok(runtime_dir.join("terminal-compositor-control"))
 }
 
