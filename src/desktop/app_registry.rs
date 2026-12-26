@@ -87,6 +87,7 @@ pub struct DiscoveredApp {
     pub category: AppCategory,
     pub keywords: Vec<String>,
     pub startup_wm_class: Option<String>,
+    pub dbus_activatable: bool,
 }
 
 impl DiscoveredApp {
@@ -108,6 +109,7 @@ pub enum AppStatus {
     Ready,
     Running,
     Exited { code: Option<i32> },
+    Launched,
     Failed(String),
 }
 
@@ -119,6 +121,7 @@ impl AppStatus {
             Self::Exited { code: Some(0) } => "CLOSED".into(),
             Self::Exited { code: Some(code) } => format!("EXITED ({code})"),
             Self::Exited { code: None } => "EXITED".into(),
+            Self::Launched => "LAUNCHED".into(),
             Self::Failed(message) => format!("FAILED: {message}"),
         }
     }
@@ -230,13 +233,44 @@ impl AppRegistry {
         self.poll_processes();
     }
 
-    pub fn launch(&mut self, id: &str) -> Result<u32, String> {
+    pub fn launch(&mut self, id: &str) -> Result<(), String> {
         let Some(app) = self.apps.iter().find(|app| app.id == id) else {
             return Err(format!("Application '{id}' is no longer installed"));
         };
+        if app.dbus_activatable {
+            return self.launch_dbus(id);
+        }
         let executable = app.executable.clone();
         let args = app.args.clone();
         self.launch_command(id, &executable, &args)
+    }
+
+    /// Activate an application using the freedesktop.org D-Bus desktop-entry
+    /// contract. This intentionally does not pretend the short-lived gdbus
+    /// client is the application's lifetime; until a window is observed, the
+    /// status remains LAUNCHED rather than RUNNING.
+    fn launch_dbus(&mut self, id: &str) -> Result<(), String> {
+        let bus_name = id
+            .strip_suffix(".desktop")
+            .unwrap_or(id);
+        if !valid_dbus_name(bus_name) {
+            return Err(format!("'{id}' is not a valid D-Bus application ID"));
+        }
+        let object_path = dbus_object_path(bus_name);
+        let output = Command::new("gdbus")
+            .args(["call", "--session", "--dest", bus_name, "--object-path"])
+            .arg(&object_path)
+            .args(["--method", "org.freedesktop.Application.Activate", "{}"])
+            .output()
+            .map_err(|error| format!("Could not run gdbus for '{id}': {error}"))?;
+        if !output.status.success() {
+            return Err(format!(
+                "D-Bus activation for '{id}' failed: {}",
+                String::from_utf8_lossy(&output.stderr).trim()
+            ));
+        }
+        self.statuses.insert(id.to_owned(), AppStatus::Launched);
+        Ok(())
     }
 
     /// Launch a first-party or built-in external command through the same
@@ -246,7 +280,7 @@ impl AppRegistry {
         id: &str,
         executable: &str,
         args: &[String],
-    ) -> Result<u32, String> {
+    ) -> Result<(), String> {
         let mut command = Command::new(executable);
         command.args(args);
         // Give each GUI launch its own process group. Many Linux GUI launchers
@@ -257,7 +291,6 @@ impl AppRegistry {
 
         match command.spawn() {
             Ok(child) => {
-                let pid = child.id();
                 self.processes.push(ManagedProcess {
                     app_id: id.to_owned(),
                     child: Some(child),
@@ -267,7 +300,7 @@ impl AppRegistry {
                     failure: None,
                 });
                 self.statuses.insert(id.to_owned(), AppStatus::Running);
-                Ok(pid)
+                Ok(())
             }
             Err(error) => {
                 let message = error.to_string();
@@ -491,18 +524,29 @@ fn parse_entry(path: &Path, id: String, desktops: &[&str]) -> Option<DiscoveredA
     }
 
     let name = values.get("Name")?.clone();
-    let mut argv = parse_exec(values.get("Exec")?, &name, path)?;
-    if argv.is_empty() {
-        return None;
-    }
-    let executable = argv.remove(0);
-    if values
-        .get("TryExec")
-        .is_some_and(|try_exec| !program_exists(try_exec))
-        || !program_exists(&executable)
-    {
-        return None;
-    }
+    let dbus_activatable = values
+        .get("DBusActivatable")
+        .is_some_and(|value| value.eq_ignore_ascii_case("true"))
+        && valid_dbus_name(id.strip_suffix(".desktop").unwrap_or(&id));
+    let (executable, argv) = if dbus_activatable {
+        // Per the Desktop Entry Specification, Exec is ignored for
+        // DBusActivatable applications and may be omitted entirely.
+        (String::new(), Vec::new())
+    } else {
+        let mut argv = parse_exec(values.get("Exec")?, &name, path)?;
+        if argv.is_empty() {
+            return None;
+        }
+        let executable = argv.remove(0);
+        if values
+            .get("TryExec")
+            .is_some_and(|try_exec| !program_exists(try_exec))
+            || !program_exists(&executable)
+        {
+            return None;
+        }
+        (executable, argv)
+    };
 
     let category = AppCategory::from_desktop_categories(
         values
@@ -531,7 +575,25 @@ fn parse_entry(path: &Path, id: String, desktops: &[&str]) -> Option<DiscoveredA
         category,
         keywords,
         startup_wm_class: values.get("StartupWMClass").cloned(),
+        dbus_activatable,
     })
+}
+
+fn valid_dbus_name(name: &str) -> bool {
+    if !name.contains('.') || name.starts_with('.') || name.ends_with('.') {
+        return false;
+    }
+    name.split('.').all(|element| {
+        !element.is_empty()
+            && !element.starts_with(|ch: char| ch.is_ascii_digit())
+            && element
+                .chars()
+                .all(|ch| ch.is_ascii_alphanumeric() || ch == '_' || ch == '-')
+    })
+}
+
+fn dbus_object_path(bus_name: &str) -> String {
+    format!("/{}", bus_name.replace('.', "/").replace('-', "_"))
 }
 
 fn program_exists(program: &str) -> bool {
@@ -629,6 +691,7 @@ mod tests {
             category: AppCategory::Network,
             keywords: Vec::new(),
             startup_wm_class: Some("firefox".into()),
+            dbus_activatable: false,
         };
         let registry = AppRegistry {
             apps: vec![app],
@@ -639,6 +702,14 @@ mod tests {
             registry.app_for_window(None, "firefox"),
             Some("org.mozilla.firefox.desktop".into())
         );
+    }
+
+    #[test]
+    fn dbus_application_id_maps_to_spec_object_path() {
+        assert!(valid_dbus_name("org.example.My-App"));
+        assert_eq!(dbus_object_path("org.example.My-App"), "/org/example/My_App");
+        assert!(!valid_dbus_name("not-a-dbus-name"));
+        assert!(!valid_dbus_name("org.7zip.Archiver"));
     }
 
     #[test]
