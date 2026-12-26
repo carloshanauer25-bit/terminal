@@ -793,15 +793,15 @@ impl TerminalDesktop {
         }
         ui.add_space(24.0);
         ui.label(
-            RichText::new("EXTERNAL WINDOWS · NIRI")
+            RichText::new("EXTERNAL WINDOWS")
                 .size(11.0)
                 .strong()
                 .color(MUTED),
         );
         ui.add_space(8.0);
-        if !WindowBackend::is_available() {
+        if !self.window_backend.available() {
             ui.label(
-                RichText::new("Niri window controls are unavailable in this session.").color(MUTED),
+                RichText::new("The current development window adapter is unavailable in this session.").color(MUTED),
             );
         } else if let Some(error) = self.window_backend.error() {
             ui.colored_label(Color32::LIGHT_RED, error);
@@ -878,7 +878,7 @@ impl TerminalDesktop {
                 ui.separator();
             }
             ui.label(
-                RichText::new("These are native compositor windows, not embedded desktop panels.")
+                RichText::new("These are native system windows. The current adapter is temporary; Terminal Desktop will own window management in its standalone environment.")
                     .size(10.0)
                     .color(MUTED),
             );
