@@ -899,7 +899,7 @@ impl TerminalDesktop {
         }
         ui.add_space(24.0);
         ui.label(
-            RichText::new("EXTERNAL WINDOWS")
+            RichText::new("TERMINAL-MANAGED WINDOWS")
                 .size(11.0)
                 .strong()
                 .color(MUTED),
@@ -908,7 +908,7 @@ impl TerminalDesktop {
         if !self.window_backend.available() {
             ui.label(
                 RichText::new(
-                    "The current development window adapter is unavailable in this session.",
+                    "Terminal's native Wayland window-management connection is being implemented. Host compositor windows are intentionally not adopted.",
                 )
                 .color(MUTED),
             );
@@ -916,7 +916,7 @@ impl TerminalDesktop {
             ui.colored_label(Color32::LIGHT_RED, error);
         } else if self.window_backend.windows().is_empty() {
             ui.label(
-                RichText::new("No external windows detected. Launch a GUI app to see it here.")
+                RichText::new("No Terminal-managed GUI windows yet. The compositor server is the next integration milestone.")
                     .color(MUTED),
             );
         } else {
