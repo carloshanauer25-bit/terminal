@@ -233,7 +233,33 @@ impl TerminalDesktop {
     }
 
     fn launch_discovered_app(&mut self, id: &str) {
-        if let Err(error) = self.app_registry.launch(id) {
+        let app = self
+            .app_registry
+            .apps()
+            .iter()
+            .find(|app| app.id == id)
+            .cloned();
+        let Some(app) = app else {
+            self.discovery_errors
+                .push(format!("{id}: application is no longer installed"));
+            self.launcher_open = false;
+            return;
+        };
+
+        if app.terminal {
+            let window_id = self
+                .window_manager
+                .open_on_workspace(DesktopApp::Terminal, self.active_workspace);
+            let args = app.args.iter().map(String::as_str).collect::<Vec<_>>();
+            match TerminalPane::new_command(&app.executable, &args) {
+                Ok(pane) => {
+                    self.terminal_sessions.insert(window_id, pane);
+                }
+                Err(error) => {
+                    self.terminal_errors.insert(window_id, error.to_string());
+                }
+            }
+        } else if let Err(error) = self.app_registry.launch(id) {
             self.discovery_errors.push(format!("{id}: {error}"));
         }
         self.launcher_open = false;
