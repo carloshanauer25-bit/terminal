@@ -966,6 +966,12 @@ impl TerminalDesktop {
                             }
                             self.window_backend.refresh_now();
                         }
+                        if ui.small_button(if window.maximized { "Unmaximize" } else { "Maximize" }).clicked() {
+                            if let Err(error) = self.window_backend.toggle_maximize(window.id) {
+                                self.discovery_errors.push(error);
+                            }
+                            self.window_backend.refresh_now();
+                        }
                         if window.minimized {
                             if ui.small_button("Restore").clicked() {
                                 if let Err(error) = self.window_backend.restore(window.id) {
