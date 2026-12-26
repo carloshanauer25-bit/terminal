@@ -790,6 +790,7 @@ fn handle_window_command(
             let maximized = state.windows.get(&id).expect("validated window").maximized;
             let toplevel = window
                 .toplevel()
+                .cloned()
                 .ok_or_else(|| "window has no Wayland toplevel".to_owned())?;
             if maximized {
                 let restore = state
