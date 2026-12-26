@@ -206,6 +206,11 @@ impl CompositorHandler for Compositor {
 
     fn commit(&mut self, surface: &WlSurface) {
         on_commit_buffer_handler::<Self>(surface);
+        if let Some(window) = self.windows.values()
+            .find(|managed| managed.window.toplevel().is_some_and(|toplevel| toplevel.wl_surface() == surface))
+            .map(|managed| managed.window.clone()) {
+            window.on_commit();
+        }
     }
 }
 
@@ -578,6 +583,10 @@ fn handle_window_command(
             state.windows.get_mut(&id).expect("validated window").minimized = true;
             if state.focused_window == Some(id) {
                 state.focused_window = state.space.elements().next_back().map(|window| window.id() as u64);
+                let surface = state.space.elements().next_back()
+                    .and_then(|window| window.toplevel())
+                    .map(|toplevel| toplevel.wl_surface().clone());
+                keyboard.set_focus(state, surface, SERIAL_COUNTER.next_serial());
             }
             Ok(serde_json::json!({ "id": id, "minimized": true }))
         }
