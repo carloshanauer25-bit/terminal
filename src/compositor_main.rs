@@ -137,10 +137,14 @@ impl Compositor {
     }
 
     fn topmost_window_id(&self) -> Option<u64> {
-        self.space
-            .elements()
-            .next_back()
-            .and_then(|window| self.window_id(window))
+        self.space.elements().rev().find_map(|window| {
+            let id = self.window_id(window)?;
+            (!self
+                .windows
+                .get(&id)
+                .is_some_and(|managed| managed.is_desktop))
+            .then_some(id)
+        })
     }
 
     fn surface_under(
