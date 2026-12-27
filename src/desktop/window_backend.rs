@@ -103,6 +103,10 @@ impl WindowBackend {
         self.command("workspace", serde_json::json!({ "workspace": workspace }))
     }
 
+    pub fn arrange_workspace(&self, layout: &str) -> Result<(), String> {
+        self.command("arrange", serde_json::json!({ "layout": layout }))
+    }
+
     pub fn minimize(&self, id: u64) -> Result<(), String> {
         self.command("minimize", serde_json::json!({ "id": id }))
     }
