@@ -1512,7 +1512,11 @@ fn main() -> Result<(), Box<dyn Error>> {
                     },
                 );
                 if lock_requested.is_some() && !state.session_locked {
-                    if let Err(error) = Command::new("swaylock").spawn() {
+                    if let Err(error) = Command::new("swaylock")
+                        .env("WAYLAND_DISPLAY", &socket_name)
+                        .env("XDG_SESSION_TYPE", "wayland")
+                        .spawn()
+                    {
                         eprintln!("Terminal: Super+L could not start swaylock: {error}");
                     }
                 }
