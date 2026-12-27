@@ -28,7 +28,7 @@ use resize_grab::{ResizeEdge as GrabResizeEdge, ResizeSurfaceGrab};
 use smithay::{
     backend::{
         input::{
-            AbsolutePositionEvent, ButtonState, Event, InputEvent, KeyboardKeyEvent,
+            AbsolutePositionEvent, ButtonState, Event, InputEvent, KeyState, KeyboardKeyEvent,
             PointerButtonEvent,
         },
         renderer::{
@@ -48,7 +48,7 @@ use smithay::{
     },
     input::{
         Seat, SeatHandler, SeatState,
-        keyboard::{keysyms, FilterResult, KeyState},
+        keyboard::{keysyms, FilterResult},
         pointer::{ButtonEvent, Focus, GrabStartData as PointerGrabStartData, MotionEvent},
     },
     output::{Mode, Output, PhysicalProperties, Subpixel},
@@ -157,12 +157,10 @@ impl Compositor {
         location: Point<f64, Logical>,
     ) -> Option<(WlSurface, Point<f64, Logical>)> {
         if self.session_locked {
-            return self.lock_surfaces.iter().find_map(|lock_surface| {
-                lock_surface
-                    .wl_surface()
-                    .surface_under(location)
-                    .map(|(surface, surface_location)| (surface, surface_location))
-            });
+            return self
+                .lock_surfaces
+                .first()
+                .map(|lock_surface| (lock_surface.wl_surface().clone(), location));
         }
         self.space.elements().rev().find_map(|window| {
             let window_location = self.space.element_location(window)?;
