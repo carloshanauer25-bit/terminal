@@ -1537,7 +1537,9 @@ fn main() -> Result<(), Box<dyn Error>> {
                 if lock_requested.is_some() && !state.session_locked {
                     match spawn_lock_client(&socket_name) {
                         Ok(child) => children.push(child),
-                        Err(error) => eprintln!("Terminal: Super+L could not start swaylock: {error}"),
+                        Err(error) => {
+                            eprintln!("Terminal: Super+L could not start swaylock: {error}")
+                        }
                     }
                 }
             }
@@ -1626,7 +1628,9 @@ fn main() -> Result<(), Box<dyn Error>> {
                 state.idle_lock_started = true;
                 match spawn_lock_client(&socket_name) {
                     Ok(child) => children.push(child),
-                    Err(error) => eprintln!("Terminal: idle lock could not start swaylock: {error}"),
+                    Err(error) => {
+                        eprintln!("Terminal: idle lock could not start swaylock: {error}")
+                    }
                 }
             }
         }
