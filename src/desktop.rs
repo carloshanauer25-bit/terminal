@@ -1790,6 +1790,49 @@ mod tests {
     use super::*;
 
     #[test]
+    fn desktop_settings_round_trip_and_clamp_workspace_values() {
+        let path = std::env::temp_dir().join(format!(
+            "terminal-desktop-settings-{}.conf",
+            std::process::id()
+        ));
+        let settings = DesktopSettings {
+            workspace_count: 6,
+            active_workspace: 5,
+            dashboard: DashboardPreferences {
+                workspace: false,
+                windows: true,
+                system: false,
+            },
+        };
+
+        settings.save(&path).expect("settings should save");
+        let loaded = DesktopSettings::load(&path);
+        let _ = std::fs::remove_file(&path);
+
+        assert_eq!(loaded.workspace_count, 6);
+        assert_eq!(loaded.active_workspace, 5);
+        assert!(!loaded.dashboard.workspace);
+        assert!(loaded.dashboard.windows);
+        assert!(!loaded.dashboard.system);
+    }
+
+    #[test]
+    fn desktop_settings_clamp_invalid_workspace_values() {
+        let path = std::env::temp_dir().join(format!(
+            "terminal-desktop-settings-invalid-{}.conf",
+            std::process::id()
+        ));
+        std::fs::write(&path, "workspace_count=99\\nactive_workspace=42\\n")
+            .expect("settings fixture should be written");
+
+        let loaded = DesktopSettings::load(&path);
+        let _ = std::fs::remove_file(&path);
+
+        assert_eq!(loaded.workspace_count, 8);
+        assert_eq!(loaded.active_workspace, 8);
+    }
+
+    #[test]
     fn internal_window_manager_tracks_window_lifecycle() {
         let mut manager = WindowManager::default();
         let terminal = manager.open(DesktopApp::Terminal);
