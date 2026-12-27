@@ -1086,6 +1086,96 @@ impl TerminalDesktop {
             });
     }
 
+    fn dashboard_widgets(&mut self, ui: &mut egui::Ui) {
+        let local_windows = self
+            .window_manager
+            .windows()
+            .iter()
+            .filter(|window| window.workspace == self.active_workspace && !window.minimized)
+            .count();
+        let compositor_windows = self.window_backend.windows();
+        let compositor_status = if self.window_backend.available() {
+            "ONLINE"
+        } else {
+            "WAITING FOR APP"
+        };
+        let installed_apps = self.app_registry.apps().len();
+
+        ui.columns(3, |columns| {
+            egui::Frame::new()
+                .fill(SURFACE)
+                .stroke(egui::Stroke::new(1.0, BORDER))
+                .inner_margin(egui::Margin::same(12))
+                .show(&mut columns[0], |ui| {
+                    ui.label(RichText::new("┌─ WORKSPACE").monospace().strong().color(ACCENT));
+                    ui.add_space(8.0);
+                    for workspace in 1..=self.workspace_count {
+                        let name = match workspace {
+                            1 => "MAIN",
+                            2 => "WEB",
+                            3 => "CODE",
+                            _ => "MISC",
+                        };
+                        let marker = if workspace == self.active_workspace { "▶" } else { " " };
+                        ui.label(
+                            RichText::new(format!("{marker}  {workspace:02}  {name}"))
+                                .monospace()
+                                .color(if workspace == self.active_workspace { TEXT } else { MUTED }),
+                        );
+                    }
+                    ui.add_space(8.0);
+                    ui.label(RichText::new("CTRL+ALT+← / →").monospace().size(10.0).color(MUTED));
+                    ui.label(RichText::new("switch workspace").monospace().size(10.0).color(MUTED));
+                });
+
+            egui::Frame::new()
+                .fill(SURFACE)
+                .stroke(egui::Stroke::new(1.0, BORDER))
+                .inner_margin(egui::Margin::same(12))
+                .show(&mut columns[1], |ui| {
+                    ui.label(RichText::new("┌─ WINDOWS").monospace().strong().color(ACCENT));
+                    ui.add_space(8.0);
+                    ui.label(RichText::new(format!("INTERNAL  {:02}", local_windows)).monospace().color(TEXT));
+                    ui.label(RichText::new(format!("COMPOSITOR {:02}", compositor_windows.len())).monospace().color(TEXT));
+                    ui.add_space(8.0);
+                    for window in compositor_windows.iter().take(3) {
+                        let title = if window.title.is_empty() { &window.app_id } else { &window.title };
+                        ui.label(
+                            RichText::new(format!("· {}", title))
+                                .monospace()
+                                .size(10.0)
+                                .color(MUTED),
+                        );
+                    }
+                    if compositor_windows.is_empty() && local_windows == 0 {
+                        ui.label(RichText::new("No application windows").monospace().size(10.0).color(MUTED));
+                    }
+                });
+
+            egui::Frame::new()
+                .fill(SURFACE)
+                .stroke(egui::Stroke::new(1.0, BORDER))
+                .inner_margin(egui::Margin::same(12))
+                .show(&mut columns[2], |ui| {
+                    ui.label(RichText::new("┌─ SYSTEM").monospace().strong().color(ACCENT));
+                    ui.add_space(8.0);
+                    ui.horizontal(|ui| {
+                        ui.label(RichText::new("COMPOSITOR").monospace().size(10.0).color(MUTED));
+                        ui.label(
+                            RichText::new(compositor_status)
+                                .monospace()
+                                .size(10.0)
+                                .color(if self.window_backend.available() { GREEN } else { MUTED }),
+                        );
+                    });
+                    ui.label(RichText::new(format!("APPLICATIONS  {:03}", installed_apps)).monospace().color(TEXT));
+                    ui.add_space(8.0);
+                    ui.label(RichText::new("CTRL+SPACE  launch").monospace().size(10.0).color(MUTED));
+                    ui.label(RichText::new("ESC          dismiss").monospace().size(10.0).color(MUTED));
+                });
+        });
+    }
+
     fn windows(&mut self, ctx: &egui::Context) {
         let mut closed = Vec::new();
         let mut minimized = Vec::new();
@@ -1363,9 +1453,12 @@ impl eframe::App for TerminalDesktop {
         ui.vertical(|ui| {
             self.topbar(ui);
             ui.add_space(6.0);
-            // The workspace is intentionally empty until the user opens an application.
-            // App windows are rendered afterward and therefore sit above this desktop canvas.
-            ui.add_space((ui.available_height() - 44.0).max(0.0));
+            // Keep the upper canvas open for application surfaces. The dashboard
+            // widgets are part of the desktop background and are always rendered
+            // underneath native application windows by the compositor.
+            ui.add_space((ui.available_height() - 300.0).max(24.0));
+            self.dashboard_widgets(ui);
+            ui.add_space(8.0);
             ui.label(
                 RichText::new(format!("┌{}", "─".repeat(110)))
                     .monospace()
