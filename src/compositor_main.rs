@@ -275,6 +275,78 @@ impl Compositor {
             keyboard.set_focus(self, focused_surface, SERIAL_COUNTER.next_serial());
         }
     }
+
+    fn arrange_workspace(&mut self, layout: &str) -> Result<usize, String> {
+        let mode = self
+            .output
+            .as_ref()
+            .and_then(Output::current_mode)
+            .ok_or_else(|| "compositor output has no current mode".to_owned())?;
+        let mut windows = self
+            .windows
+            .iter()
+            .filter(|(_, managed)| {
+                !managed.is_desktop
+                    && !managed.minimized
+                    && !managed.maximized
+                    && !managed.fullscreen
+                    && managed.workspace == self.active_workspace
+            })
+            .map(|(id, managed)| (*id, managed.window.clone(), managed.location))
+            .collect::<Vec<_>>();
+        windows.sort_by_key(|(id, _, _)| *id);
+
+        let rectangles = match layout {
+            "horizontal" => horizontal_tile_rectangles(mode.size.w, mode.size.h, windows.len()),
+            "cascade" => windows
+                .iter()
+                .enumerate()
+                .map(|(index, (_, window, _))| {
+                    let offset = 36 + (index as i32 % 8) * 28;
+                    Rectangle::new((offset, offset).into(), window.geometry().size)
+                })
+                .collect(),
+            _ => return Err("layout must be 'horizontal' or 'cascade'".to_owned()),
+        };
+
+        for ((id, window, _), rectangle) in windows.iter().zip(rectangles) {
+            if let Some(surface) = window.x11_surface() {
+                surface
+                    .configure(rectangle)
+                    .map_err(|error| error.to_string())?;
+            } else if let Some(toplevel) = window.toplevel() {
+                toplevel.with_pending_state(|pending| {
+                    pending.size = Some(rectangle.size);
+                });
+                toplevel.send_configure();
+            }
+
+            if let Some(managed) = self.windows.get_mut(id) {
+                managed.location = rectangle.loc;
+            }
+            self.space.map_element(window.clone(), rectangle.loc, false);
+        }
+
+        Ok(windows.len())
+    }
+}
+
+fn horizontal_tile_rectangles(
+    width: i32,
+    height: i32,
+    count: usize,
+) -> Vec<Rectangle<i32, Logical>> {
+    if count == 0 || width <= 0 || height <= 0 {
+        return Vec::new();
+    }
+
+    (0..count)
+        .map(|index| {
+            let left = (i64::from(width) * index as i64 / count as i64) as i32;
+            let right = (i64::from(width) * (index + 1) as i64 / count as i64) as i32;
+            Rectangle::new((left, 0).into(), (right - left, height).into())
+        })
+        .collect()
 }
 
 struct ManagedWindow {
