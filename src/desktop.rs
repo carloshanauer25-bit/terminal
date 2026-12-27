@@ -749,9 +749,9 @@ fn render_terminal_pet_widget(ui: &mut egui::Ui, context: &mut DashboardContext<
     let style = context.style;
     let (_, _, _, _, hour, _, _, _) = local_time_parts();
     let (pet, mood) = if (6..22).contains(&hour) {
-        (" (=^.^=)\\n  (  _  )", "awake · ready to compile")
+        (" (=^.^=)\n  (  _  )", "awake · ready to compile")
     } else {
-        (" (-.- ) zZ\\n  (  _  )", "sleeping · do not disturb")
+        (" (-.- ) zZ\n  (  _  )", "sleeping · do not disturb")
     };
     widget_frame(ui, "TERMINAL PET", style, |ui| {
         ui.label(RichText::new(pet).size(style.font_size + 2.0).color(DashboardStyle::color(style.accent)));
