@@ -99,9 +99,7 @@ fn wait_for_compositor(
 
         if let Ok(mut stream) = UnixStream::connect(&control_path) {
             let request = br#"{"protocol":1,"command":"ping"}"#;
-            if stream.write_all(request).is_ok()
-                && stream.shutdown(Shutdown::Write).is_ok()
-            {
+            if stream.write_all(request).is_ok() && stream.shutdown(Shutdown::Write).is_ok() {
                 let mut response = String::new();
                 if stream.read_to_string(&mut response).is_ok() {
                     if let Ok(value) = serde_json::from_str::<serde_json::Value>(&response) {
