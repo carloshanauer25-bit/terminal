@@ -766,6 +766,7 @@ impl XdgShellHandler for Compositor {
         let index = self.windows.len() as i32;
         let offset = 36 + (index % 8) * 28;
         let window = Window::new_wayland_window(surface);
+        self.place_desktop_surface(&window.toplevel().expect("Wayland window has a toplevel"));
         let id = self.next_window_id;
         self.next_window_id = self.next_window_id.saturating_add(1);
         self.space
@@ -785,7 +786,6 @@ impl XdgShellHandler for Compositor {
             },
         );
         self.focused_window = Some(id);
-        self.place_desktop_surface(&window.toplevel().expect("Wayland window has a toplevel"));
         if !self
             .windows
             .get(&id)
