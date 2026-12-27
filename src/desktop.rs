@@ -158,6 +158,19 @@ enum Page {
     Settings,
 }
 
+#[derive(Clone, Copy, Debug)]
+struct DashboardPreferences {
+    workspace: bool,
+    windows: bool,
+    system: bool,
+}
+
+impl Default for DashboardPreferences {
+    fn default() -> Self {
+        Self { workspace: true, windows: true, system: true }
+    }
+}
+
 impl Page {
     fn title(self) -> &'static str {
         match self {
@@ -186,6 +199,7 @@ pub struct TerminalDesktop {
     launcher_selection: usize,
     active_workspace: usize,
     workspace_count: usize,
+    dashboard: DashboardPreferences,
     terminal_sessions: HashMap<u64, TerminalPane>,
     terminal_errors: HashMap<u64, String>,
     terminal_app_windows: HashMap<String, u64>,
@@ -217,6 +231,7 @@ impl TerminalDesktop {
             launcher_selection: 0,
             active_workspace: 1,
             workspace_count: 4,
+            dashboard: DashboardPreferences::default(),
             terminal_sessions: HashMap::new(),
             terminal_errors: HashMap::new(),
             terminal_app_windows: HashMap::new(),
@@ -1049,17 +1064,10 @@ impl TerminalDesktop {
     }
 
     fn settings_page(&mut self, ui: &mut egui::Ui) {
-        ui.label(
-            RichText::new("Configure the current desktop prototype.")
-                .size(14.0)
-                .color(MUTED),
-        );
+        ui.label(RichText::new("Configure the current desktop prototype.").size(14.0).color(MUTED));
         ui.add_space(16.0);
-        egui::Frame::new()
-            .fill(SURFACE)
-            .stroke(egui::Stroke::new(1.0, BORDER))
-            .corner_radius(egui::CornerRadius::same(14))
-            .inner_margin(egui::Margin::same(18))
+        egui::Frame::new().fill(SURFACE).stroke(egui::Stroke::new(1.0, BORDER))
+            .corner_radius(egui::CornerRadius::same(14)).inner_margin(egui::Margin::same(18))
             .show(ui, |ui| {
                 ui.label(RichText::new("Workspace behavior").size(17.0).strong().color(TEXT));
                 ui.add_space(8.0);
@@ -1069,10 +1077,18 @@ impl TerminalDesktop {
                 });
                 self.active_workspace = self.active_workspace.min(self.workspace_count);
                 ui.add_space(18.0);
-                ui.label(RichText::new("Keyboard shortcuts").size(17.0).strong().color(TEXT));
+                ui.label(RichText::new("Dashboard widgets").size(17.0).strong().color(TEXT));
+                ui.label(RichText::new("Choose which terminal-style panels appear on the desktop background.").size(12.0).color(MUTED));
                 ui.add_space(8.0);
+                ui.checkbox(&mut self.dashboard.workspace, "Workspace overview");
+                ui.checkbox(&mut self.dashboard.windows, "Open windows");
+                ui.checkbox(&mut self.dashboard.system, "System status");
+                ui.label(RichText::new("Visibility settings currently last for this session only.").size(10.0).color(MUTED));
+                ui.add_space(18.0);
+                ui.label(RichText::new("Keyboard shortcuts").size(17.0).strong().color(TEXT));
                 for (shortcut, action) in [
                     ("Ctrl + Space", "Open application launcher"),
+                    ("↑ / ↓, Enter", "Navigate and launch in the app launcher"),
                     ("Ctrl + Alt + ← / →", "Switch workspace"),
                     ("Esc", "Close launcher"),
                 ] {
@@ -1083,7 +1099,6 @@ impl TerminalDesktop {
                 }
                 ui.add_space(18.0);
                 ui.label(RichText::new("Development session").size(17.0).strong().color(TEXT));
-                ui.add_space(8.0);
                 ui.label(RichText::new("Terminal Desktop runs as a regular application. It does not change your login session, install a compositor, or configure autostart. Host window integration is temporary development scaffolding; the final environment will own its lightweight window manager.").color(MUTED));
             });
     }
@@ -1106,6 +1121,7 @@ impl TerminalDesktop {
         let installed_apps = self.app_registry.apps().len();
 
         ui.columns(3, |columns| {
+            if self.dashboard.workspace {
             egui::Frame::new()
                 .fill(SURFACE)
                 .stroke(egui::Stroke::new(1.0, BORDER))
@@ -1154,7 +1170,9 @@ impl TerminalDesktop {
                             .color(MUTED),
                     );
                 });
+            }
 
+            if self.dashboard.windows {
             egui::Frame::new()
                 .fill(SURFACE)
                 .stroke(egui::Stroke::new(1.0, BORDER))
@@ -1200,7 +1218,9 @@ impl TerminalDesktop {
                         );
                     }
                 });
+            }
 
+            if self.dashboard.system {
             egui::Frame::new()
                 .fill(SURFACE)
                 .stroke(egui::Stroke::new(1.0, BORDER))
@@ -1250,6 +1270,7 @@ impl TerminalDesktop {
                             .color(MUTED),
                     );
                 });
+            }
         });
     }
 
