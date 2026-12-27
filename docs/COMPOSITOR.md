@@ -68,6 +68,24 @@ cargo build --features compositor --bins
 
 Closing Terminal Desktop stops the nested compositor. This launcher intentionally does not change the user's login session, install a display manager entry, or start a DRM/KMS backend. It is a development integration step, not the standalone session implementation.
 
+## Keyboard controls and automatic layouts
+
+The nested compositor has a small set of global shortcuts (handled by Terminal itself):
+
+| Shortcut | Action |
+| --- | --- |
+| **Super+Q** | Request close for the focused window |
+| **Super+F** | Toggle fullscreen for the focused window |
+| **Super+M** | Minimize the focused window |
+| **Super+T** | Toggle automatic horizontal tiling for the current workspace |
+| **Super+1…8** | Switch to workspace 1–8 |
+| **Super+Alt+1…8** | Move the focused window to workspace 1–8 |
+| **Super+L** | Lock the nested session with Swaylock |
+
+Automatic horizontal tiling is opt-in and stored per workspace for the lifetime of the compositor. When enabled, visible, non-minimized, non-maximized, non-fullscreen windows are resized into equal-width columns. The compositor reflows that workspace when windows are mapped, removed, minimized/restored, moved between workspaces, or when the workspace is activated. Press Super+T again to return that workspace to floating placement; it stops automatic reflow but does not attempt to reconstruct pre-tiling geometry. The existing control API's `arrange` command also enables the requested layout as the workspace's automatic layout policy.
+
+These shortcuts currently belong to the nested Winit development backend. Configurable bindings, keyboard-driven interactive move/resize, and persistence of layout policies across compositor restarts are not implemented yet.
+
 ## Session locking
 
 The nested compositor now advertises Smithay's `ext-session-lock-v1` protocol. Pressing **Super+L** starts `swaylock`; its lock surface is rendered by Terminal's compositor above every application and workspace. Once a lock request arrives, the compositor clears application keyboard focus, routes pointer hit-testing only to the lock surface, and does not confirm the lock until a cleared/locked frame has been submitted. Unlocking through the session-lock protocol restores the topmost application focus.
