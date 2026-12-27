@@ -1525,7 +1525,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                     event.time() as u32,
                     |_, modifiers, key| {
                         if modifiers.logo
-                            && key.modified_sym() == keysyms::KEY_l
+                            && key.modified_sym() == keysyms::KEY_l.into()
                             && state_value == KeyState::Pressed
                         {
                             FilterResult::Intercept(())
