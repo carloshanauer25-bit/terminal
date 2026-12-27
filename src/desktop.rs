@@ -1,4 +1,6 @@
 use std::collections::HashMap;
+use std::fs;
+use std::path::PathBuf;
 
 use eframe::egui::{self, Align, Align2, Color32, Id, Layout, RichText, Vec2};
 
@@ -167,7 +169,92 @@ struct DashboardPreferences {
 
 impl Default for DashboardPreferences {
     fn default() -> Self {
-        Self { workspace: true, windows: true, system: true }
+        Self {
+            workspace: true,
+            windows: true,
+            system: true,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+struct DesktopSettings {
+    workspace_count: usize,
+    active_workspace: usize,
+    dashboard: DashboardPreferences,
+}
+
+impl Default for DesktopSettings {
+    fn default() -> Self {
+        Self {
+            workspace_count: 4,
+            active_workspace: 1,
+            dashboard: DashboardPreferences::default(),
+        }
+    }
+}
+
+impl DesktopSettings {
+    fn path() -> PathBuf {
+        let config_root = std::env::var_os("XDG_CONFIG_HOME")
+            .map(PathBuf::from)
+            .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".config")))
+            .unwrap_or_else(|| PathBuf::from(".").join(".config"));
+        config_root.join("terminal-desktop").join("settings.conf")
+    }
+
+    fn load(path: &PathBuf) -> Self {
+        let Ok(contents) = fs::read_to_string(path) else {
+            return Self::default();
+        };
+        let mut settings = Self::default();
+        for line in contents.lines() {
+            let Some((key, value)) = line.split_once('=') else {
+                continue;
+            };
+            match key.trim() {
+                "workspace_count" => {
+                    if let Ok(count) = value.trim().parse::<usize>() {
+                        settings.workspace_count = count.clamp(2, 8);
+                    }
+                }
+                "active_workspace" => {
+                    if let Ok(workspace) = value.trim().parse::<usize>() {
+                        settings.active_workspace = workspace.max(1);
+                    }
+                }
+                "dashboard_workspace" => {
+                    settings.dashboard.workspace = value.trim() == "true";
+                }
+                "dashboard_windows" => {
+                    settings.dashboard.windows = value.trim() == "true";
+                }
+                "dashboard_system" => {
+                    settings.dashboard.system = value.trim() == "true";
+                }
+                _ => {}
+            }
+        }
+        settings.active_workspace = settings.active_workspace.min(settings.workspace_count);
+        settings
+    }
+
+    fn save(&self, path: &PathBuf) -> std::io::Result<()> {
+        let parent = path.parent().ok_or_else(|| {
+            std::io::Error::new(std::io::ErrorKind::InvalidInput, "settings path has no parent")
+        })?;
+        fs::create_dir_all(parent)?;
+        let temporary = path.with_extension("conf.tmp");
+        let contents = format!(
+            "workspace_count={}\nactive_workspace={}\ndashboard_workspace={}\ndashboard_windows={}\ndashboard_system={}\n",
+            self.workspace_count,
+            self.active_workspace,
+            self.dashboard.workspace,
+            self.dashboard.windows,
+            self.dashboard.system,
+        );
+        fs::write(&temporary, contents)?;
+        fs::rename(temporary, path)
     }
 }
 
@@ -200,6 +287,7 @@ pub struct TerminalDesktop {
     active_workspace: usize,
     workspace_count: usize,
     dashboard: DashboardPreferences,
+    settings_path: PathBuf,
     terminal_sessions: HashMap<u64, TerminalPane>,
     terminal_errors: HashMap<u64, String>,
     terminal_app_windows: HashMap<String, u64>,
@@ -223,15 +311,19 @@ impl TerminalDesktop {
         visuals.selection.bg_fill = Color32::from_rgb(53, 76, 105);
         cc.egui_ctx.set_visuals(visuals);
 
+        let settings_path = DesktopSettings::path();
+        let settings = DesktopSettings::load(&settings_path);
+
         Self {
             page: Page::Home,
             window_manager: WindowManager::default(),
             launcher_open: false,
             launcher_query: String::new(),
             launcher_selection: 0,
-            active_workspace: 1,
-            workspace_count: 4,
-            dashboard: DashboardPreferences::default(),
+            active_workspace: settings.active_workspace,
+            workspace_count: settings.workspace_count,
+            dashboard: settings.dashboard,
+            settings_path,
             terminal_sessions: HashMap::new(),
             terminal_errors: HashMap::new(),
             terminal_app_windows: HashMap::new(),
@@ -240,6 +332,18 @@ impl TerminalDesktop {
             app_query: String::new(),
             discovery_errors: Vec::new(),
             window_backend: WindowBackend::default(),
+        }
+    }
+
+    fn save_settings(&mut self) {
+        let settings = DesktopSettings {
+            workspace_count: self.workspace_count,
+            active_workspace: self.active_workspace,
+            dashboard: self.dashboard,
+        };
+        if let Err(error) = settings.save(&self.settings_path) {
+            self.discovery_errors
+                .push(format!("Could not save desktop settings: {error}"));
         }
     }
 
@@ -379,6 +483,7 @@ impl TerminalDesktop {
                     .clicked()
                 {
                     self.active_workspace = workspace;
+                    self.save_settings();
                     if self.window_backend.available() {
                         if let Err(error) = self.window_backend.set_workspace(workspace) {
                             self.discovery_errors.push(error);
@@ -1064,6 +1169,11 @@ impl TerminalDesktop {
     }
 
     fn settings_page(&mut self, ui: &mut egui::Ui) {
+        let previous_settings = DesktopSettings {
+            workspace_count: self.workspace_count,
+            active_workspace: self.active_workspace,
+            dashboard: self.dashboard,
+        };
         ui.label(RichText::new("Configure the current desktop prototype.").size(14.0).color(MUTED));
         ui.add_space(16.0);
         egui::Frame::new().fill(SURFACE).stroke(egui::Stroke::new(1.0, BORDER))
@@ -1083,7 +1193,7 @@ impl TerminalDesktop {
                 ui.checkbox(&mut self.dashboard.workspace, "Workspace overview");
                 ui.checkbox(&mut self.dashboard.windows, "Open windows");
                 ui.checkbox(&mut self.dashboard.system, "System status");
-                ui.label(RichText::new("Visibility settings currently last for this session only.").size(10.0).color(MUTED));
+                ui.label(RichText::new("Changes are saved automatically and restored next time.").size(10.0).color(MUTED));
                 ui.add_space(18.0);
                 ui.label(RichText::new("Keyboard shortcuts").size(17.0).strong().color(TEXT));
                 for (shortcut, action) in [
@@ -1101,6 +1211,19 @@ impl TerminalDesktop {
                 ui.label(RichText::new("Development session").size(17.0).strong().color(TEXT));
                 ui.label(RichText::new("Terminal Desktop runs as a regular application. It does not change your login session, install a compositor, or configure autostart. Host window integration is temporary development scaffolding; the final environment will own its lightweight window manager.").color(MUTED));
             });
+        let current_settings = DesktopSettings {
+            workspace_count: self.workspace_count,
+            active_workspace: self.active_workspace,
+            dashboard: self.dashboard,
+        };
+        if current_settings.workspace_count != previous_settings.workspace_count
+            || current_settings.active_workspace != previous_settings.active_workspace
+            || current_settings.dashboard.workspace != previous_settings.dashboard.workspace
+            || current_settings.dashboard.windows != previous_settings.dashboard.windows
+            || current_settings.dashboard.system != previous_settings.dashboard.system
+        {
+            self.save_settings();
+        }
     }
 
     fn dashboard_widgets(&mut self, ui: &mut egui::Ui) {
@@ -1548,6 +1671,9 @@ impl eframe::App for TerminalDesktop {
             };
         } else if next_workspace {
             self.active_workspace = self.active_workspace % self.workspace_count + 1;
+        }
+        if previous_workspace || next_workspace {
+            self.save_settings();
         }
         if (previous_workspace || next_workspace) && self.window_backend.available() {
             if let Err(error) = self.window_backend.set_workspace(self.active_workspace) {
