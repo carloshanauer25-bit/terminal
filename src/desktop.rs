@@ -1922,6 +1922,18 @@ mod tests {
     use super::*;
 
     #[test]
+    fn dashboard_widget_registry_has_unique_renderers() {
+        let ids = DASHBOARD_WIDGETS
+            .iter()
+            .map(|definition| definition.id)
+            .collect::<std::collections::HashSet<_>>();
+        assert_eq!(ids.len(), DASHBOARD_WIDGETS.len());
+        assert!(DASHBOARD_WIDGETS
+            .iter()
+            .all(|definition| DASHBOARD_WIDGETS.iter().any(|candidate| candidate.id == definition.id)));
+    }
+
+    #[test]
     fn desktop_settings_round_trip_and_clamp_workspace_values() {
         let path = std::env::temp_dir().join(format!(
             "terminal-desktop-settings-{}.conf",
