@@ -1108,9 +1108,7 @@ impl TerminalDesktop {
             .window_manager
             .windows()
             .iter()
-            .filter(|window| {
-                window.workspace == self.active_workspace && !window.minimized
-            })
+            .filter(|window| window.workspace == self.active_workspace && !window.minimized)
             .count();
         let compositor_windows = self.window_backend.windows();
         let compositor_status = if self.window_backend.available() {
@@ -1390,11 +1388,7 @@ impl TerminalDesktop {
         entries.extend(installed.into_iter().map(|app| {
             (
                 app.id,
-                format!(
-                    "{}  {}",
-                    app.icon.as_deref().unwrap_or("◇"),
-                    app.name
-                ),
+                format!("{}  {}", app.icon.as_deref().unwrap_or("◇"), app.name),
                 false,
             )
         }));
@@ -1490,19 +1484,20 @@ impl TerminalDesktop {
                         ui.add_space(8.0);
                         for (index, (id, label, builtin)) in entries.iter().enumerate() {
                             let selected = index == self.launcher_selection;
-                            let row = ui.add(
-                                egui::Button::new(
-                                    RichText::new(format!(
-                                        "{} {}",
-                                        if selected { "▶" } else { " " },
-                                        label
-                                    ))
-                                    .monospace()
-                                    .color(if selected { ACCENT } else { TEXT }),
-                                )
-                                .fill(if selected { RAISED } else { BG })
-                                .min_size(Vec2::new(390.0, 32.0)),
-                            );
+                            let row =
+                                ui.add(
+                                    egui::Button::new(
+                                        RichText::new(format!(
+                                            "{} {}",
+                                            if selected { "▶" } else { " " },
+                                            label
+                                        ))
+                                        .monospace()
+                                        .color(if selected { ACCENT } else { TEXT }),
+                                    )
+                                    .fill(if selected { RAISED } else { BG })
+                                    .min_size(Vec2::new(390.0, 32.0)),
+                                );
                             if row.clicked() {
                                 self.launcher_selection = index;
                                 if *builtin {
