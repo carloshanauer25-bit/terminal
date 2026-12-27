@@ -1769,6 +1769,29 @@ impl TerminalDesktop {
                 .color(MUTED),
         );
         ui.add_space(8.0);
+        if self.window_backend.available() {
+            ui.horizontal(|ui| {
+                ui.label(RichText::new("ARRANGE").size(10.0).strong().color(MUTED));
+                if ui.button("Horizontal tile").clicked() {
+                    if let Err(error) = self.window_backend.arrange_workspace("horizontal") {
+                        self.discovery_errors.push(error);
+                    }
+                    self.window_backend.refresh_now();
+                }
+                if ui.button("Cascade").clicked() {
+                    if let Err(error) = self.window_backend.arrange_workspace("cascade") {
+                        self.discovery_errors.push(error);
+                    }
+                    self.window_backend.refresh_now();
+                }
+            });
+            ui.label(
+                RichText::new("Tile visible windows into equal-width columns, or return to an overlapping cascade.")
+                    .size(10.0)
+                    .color(MUTED),
+            );
+            ui.add_space(8.0);
+        }
         if !self.window_backend.available() {
             ui.label(
                 RichText::new(
