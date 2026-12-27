@@ -256,8 +256,11 @@ impl Compositor {
 
         // The desktop is a full-output background surface, not an ordinary
         // application window. Keep it below every app window and on every workspace.
+        // Give the desktop the compositor's background z-index. Smithay sorts
+        // Space elements by z-index, so app windows remain above it even when
+        // workspace contents are remapped later.
+        window.override_z_index(10);
         self.space.map_element(window.clone(), (0, 0), false);
-        self.space.lower_element(&window);
         self.focused_window = self.topmost_window_id();
         let focused_surface = self
             .focused_window
@@ -706,7 +709,7 @@ impl Compositor {
         self.windows.insert(
             id,
             ManagedWindow {
-                window,
+                window: window.clone(),
                 workspace: self.active_workspace,
                 location,
                 is_desktop: false,
@@ -779,14 +782,20 @@ impl XdgShellHandler for Compositor {
         );
         self.focused_window = Some(id);
         self.place_desktop_surface(&window.toplevel().expect("Wayland window has a toplevel"));
-        if let (Some(keyboard), Some(surface)) = (
-            self.seat.get_keyboard(),
-            self.windows
-                .get(&id)
-                .and_then(|managed| managed.window.toplevel())
-                .map(|toplevel| toplevel.wl_surface().clone()),
-        ) {
-            keyboard.set_focus(self, Some(surface), SERIAL_COUNTER.next_serial());
+        if !self
+            .windows
+            .get(&id)
+            .is_some_and(|managed| managed.is_desktop)
+        {
+            if let (Some(keyboard), Some(surface)) = (
+                self.seat.get_keyboard(),
+                self.windows
+                    .get(&id)
+                    .and_then(|managed| managed.window.toplevel())
+                    .map(|toplevel| toplevel.wl_surface().clone()),
+            ) {
+                keyboard.set_focus(self, Some(surface), SERIAL_COUNTER.next_serial());
+            }
         }
     }
 
@@ -1946,14 +1955,6 @@ fn handle_window_command(
             state.active_workspace = workspace;
             for (window, location) in visible {
                 state.space.map_element(window, location, false);
-            }
-            if let Some(desktop) = state
-                .windows
-                .values()
-                .find(|managed| managed.is_desktop)
-                .map(|managed| managed.window.clone())
-            {
-                state.space.lower_element(&desktop);
             }
             state.focused_window = state.topmost_window_id();
             let focused_surface = state
