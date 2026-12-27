@@ -269,7 +269,13 @@ impl DashboardStyle {
     fn parse_rgb(value: &str, fallback: [u8; 3]) -> [u8; 3] {
         u32::from_str_radix(value.trim().trim_start_matches('#'), 16)
             .ok()
-            .map(|rgb| [((rgb >> 16) & 255) as u8, ((rgb >> 8) & 255) as u8, (rgb & 255) as u8])
+            .map(|rgb| {
+                [
+                    ((rgb >> 16) & 255) as u8,
+                    ((rgb >> 8) & 255) as u8,
+                    (rgb & 255) as u8,
+                ]
+            })
             .unwrap_or(fallback)
     }
 
@@ -420,13 +426,22 @@ impl DesktopSettings {
                     }
                 }
                 "dashboard_order" => {
-                    let parsed = value.trim().split(',').filter_map(DashboardWidget::parse).collect::<Vec<_>>();
+                    let parsed = value
+                        .trim()
+                        .split(',')
+                        .filter_map(DashboardWidget::parse)
+                        .collect::<Vec<_>>();
                     if parsed.len() == 10
-                        && parsed.iter().copied().collect::<std::collections::HashSet<_>>().len() == 10
+                        && parsed
+                            .iter()
+                            .copied()
+                            .collect::<std::collections::HashSet<_>>()
+                            .len()
+                            == 10
                     {
                         settings.dashboard.order = [
-                            parsed[0], parsed[1], parsed[2], parsed[3], parsed[4],
-                            parsed[5], parsed[6], parsed[7], parsed[8], parsed[9],
+                            parsed[0], parsed[1], parsed[2], parsed[3], parsed[4], parsed[5],
+                            parsed[6], parsed[7], parsed[8], parsed[9],
                         ];
                     }
                 }
@@ -441,11 +456,24 @@ impl DesktopSettings {
                         settings.style.font_size = size.clamp(10.0, 22.0);
                     }
                 }
-                "dashboard_accent" => settings.style.accent = DashboardStyle::parse_rgb(value, settings.style.accent),
-                "dashboard_text" => settings.style.text = DashboardStyle::parse_rgb(value, settings.style.text),
-                "dashboard_panel" => settings.style.panel = DashboardStyle::parse_rgb(value, settings.style.panel),
-                "dashboard_border" => settings.style.border = DashboardStyle::parse_rgb(value, settings.style.border),
-                "scratchpad" => settings.scratchpad = value.replace("\\\\", "\0").replace("\\n", "\n").replace("\0", "\\"),
+                "dashboard_accent" => {
+                    settings.style.accent = DashboardStyle::parse_rgb(value, settings.style.accent)
+                }
+                "dashboard_text" => {
+                    settings.style.text = DashboardStyle::parse_rgb(value, settings.style.text)
+                }
+                "dashboard_panel" => {
+                    settings.style.panel = DashboardStyle::parse_rgb(value, settings.style.panel)
+                }
+                "dashboard_border" => {
+                    settings.style.border = DashboardStyle::parse_rgb(value, settings.style.border)
+                }
+                "scratchpad" => {
+                    settings.scratchpad = value
+                        .replace("\\\\", "\0")
+                        .replace("\\n", "\n")
+                        .replace("\0", "\\")
+                }
                 key if key.starts_with("dashboard_") => {
                     if let Some(widget) = DashboardWidget::parse(&key["dashboard_".len()..]) {
                         *settings.dashboard.visible_mut(widget) = value.trim() == "true";
@@ -460,22 +488,44 @@ impl DesktopSettings {
 
     fn save(&self, path: &PathBuf) -> std::io::Result<()> {
         let parent = path.parent().ok_or_else(|| {
-            std::io::Error::new(std::io::ErrorKind::InvalidInput, "settings path has no parent")
+            std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                "settings path has no parent",
+            )
         })?;
         fs::create_dir_all(parent)?;
         let temporary = path.with_extension("conf.tmp");
-        let order = self.dashboard.order.iter().map(|widget| widget.key()).collect::<Vec<_>>().join(",");
+        let order = self
+            .dashboard
+            .order
+            .iter()
+            .map(|widget| widget.key())
+            .collect::<Vec<_>>()
+            .join(",");
         let scratchpad = self.scratchpad.replace('\\', "\\\\").replace('\n', "\\n");
         let contents = format!(
             "workspace_count={}\nactive_workspace={}\ndashboard_order={}\ndashboard_columns={}\ndashboard_font={}\ndashboard_font_size={}\ndashboard_accent={}\ndashboard_text={}\ndashboard_panel={}\ndashboard_border={}\ndashboard_workspace={}\ndashboard_windows={}\ndashboard_system={}\ndashboard_clock={}\ndashboard_calendar={}\ndashboard_resources={}\ndashboard_focus={}\ndashboard_scratchpad={}\ndashboard_daily_prompt={}\ndashboard_terminal_pet={}\nscratchpad={}\n",
-            self.workspace_count, self.active_workspace, order, self.dashboard.columns,
-            self.style.font.key(), self.style.font_size,
-            DashboardStyle::rgb_hex(self.style.accent), DashboardStyle::rgb_hex(self.style.text),
-            DashboardStyle::rgb_hex(self.style.panel), DashboardStyle::rgb_hex(self.style.border),
-            self.dashboard.workspace, self.dashboard.windows, self.dashboard.system,
-            self.dashboard.clock, self.dashboard.calendar, self.dashboard.resources,
-            self.dashboard.focus, self.dashboard.scratchpad, self.dashboard.daily_prompt,
-            self.dashboard.terminal_pet, scratchpad,
+            self.workspace_count,
+            self.active_workspace,
+            order,
+            self.dashboard.columns,
+            self.style.font.key(),
+            self.style.font_size,
+            DashboardStyle::rgb_hex(self.style.accent),
+            DashboardStyle::rgb_hex(self.style.text),
+            DashboardStyle::rgb_hex(self.style.panel),
+            DashboardStyle::rgb_hex(self.style.border),
+            self.dashboard.workspace,
+            self.dashboard.windows,
+            self.dashboard.system,
+            self.dashboard.clock,
+            self.dashboard.calendar,
+            self.dashboard.resources,
+            self.dashboard.focus,
+            self.dashboard.scratchpad,
+            self.dashboard.daily_prompt,
+            self.dashboard.terminal_pet,
+            scratchpad,
         );
         fs::write(&temporary, contents)?;
         fs::rename(temporary, path)
@@ -523,16 +573,46 @@ struct DashboardWidgetDefinition {
 }
 
 const DASHBOARD_WIDGETS: [DashboardWidgetDefinition; 10] = [
-    DashboardWidgetDefinition { id: DashboardWidget::Workspace, render: render_workspace_widget },
-    DashboardWidgetDefinition { id: DashboardWidget::Windows, render: render_windows_widget },
-    DashboardWidgetDefinition { id: DashboardWidget::System, render: render_system_widget },
-    DashboardWidgetDefinition { id: DashboardWidget::Clock, render: render_clock_widget },
-    DashboardWidgetDefinition { id: DashboardWidget::Calendar, render: render_calendar_widget },
-    DashboardWidgetDefinition { id: DashboardWidget::Resources, render: render_resources_widget },
-    DashboardWidgetDefinition { id: DashboardWidget::Focus, render: render_focus_widget },
-    DashboardWidgetDefinition { id: DashboardWidget::Scratchpad, render: render_scratchpad_widget },
-    DashboardWidgetDefinition { id: DashboardWidget::DailyPrompt, render: render_daily_prompt_widget },
-    DashboardWidgetDefinition { id: DashboardWidget::TerminalPet, render: render_terminal_pet_widget },
+    DashboardWidgetDefinition {
+        id: DashboardWidget::Workspace,
+        render: render_workspace_widget,
+    },
+    DashboardWidgetDefinition {
+        id: DashboardWidget::Windows,
+        render: render_windows_widget,
+    },
+    DashboardWidgetDefinition {
+        id: DashboardWidget::System,
+        render: render_system_widget,
+    },
+    DashboardWidgetDefinition {
+        id: DashboardWidget::Clock,
+        render: render_clock_widget,
+    },
+    DashboardWidgetDefinition {
+        id: DashboardWidget::Calendar,
+        render: render_calendar_widget,
+    },
+    DashboardWidgetDefinition {
+        id: DashboardWidget::Resources,
+        render: render_resources_widget,
+    },
+    DashboardWidgetDefinition {
+        id: DashboardWidget::Focus,
+        render: render_focus_widget,
+    },
+    DashboardWidgetDefinition {
+        id: DashboardWidget::Scratchpad,
+        render: render_scratchpad_widget,
+    },
+    DashboardWidgetDefinition {
+        id: DashboardWidget::DailyPrompt,
+        render: render_daily_prompt_widget,
+    },
+    DashboardWidgetDefinition {
+        id: DashboardWidget::TerminalPet,
+        render: render_terminal_pet_widget,
+    },
 ];
 
 fn local_time_parts() -> (i32, u32, u32, u32, u32, u32, u32, u32) {
@@ -570,11 +650,7 @@ fn widget_frame(
         .show(ui, |ui| {
             ui.set_min_width(190.0);
             ui.style_mut().override_font_id = Some(font_id);
-            ui.label(
-                RichText::new(format!("┌─ {title}"))
-                    .strong()
-                    .color(accent),
-            );
+            ui.label(RichText::new(format!("┌─ {title}")).strong().color(accent));
             ui.add_space(8.0);
             content(ui);
         });
@@ -584,42 +660,108 @@ fn render_workspace_widget(ui: &mut egui::Ui, context: &mut DashboardContext<'_>
     let style = context.style;
     widget_frame(ui, "WORKSPACE", style, |ui| {
         for workspace in 1..=context.workspace_count {
-            let name = match workspace { 1 => "MAIN", 2 => "WEB", 3 => "CODE", _ => "MISC" };
-            let marker = if workspace == context.active_workspace { "▶" } else { " " };
-            ui.label(RichText::new(format!("{marker}  {workspace:02}  {name}"))
-                .color(if workspace == context.active_workspace { DashboardStyle::color(style.text) } else { MUTED }));
+            let name = match workspace {
+                1 => "MAIN",
+                2 => "WEB",
+                3 => "CODE",
+                _ => "MISC",
+            };
+            let marker = if workspace == context.active_workspace {
+                "▶"
+            } else {
+                " "
+            };
+            ui.label(
+                RichText::new(format!("{marker}  {workspace:02}  {name}")).color(
+                    if workspace == context.active_workspace {
+                        DashboardStyle::color(style.text)
+                    } else {
+                        MUTED
+                    },
+                ),
+            );
         }
         ui.add_space(8.0);
-        ui.label(RichText::new("CTRL+ALT+← / →").size(style.font_size - 2.0).color(MUTED));
-        ui.label(RichText::new("switch workspace").size(style.font_size - 2.0).color(MUTED));
+        ui.label(
+            RichText::new("CTRL+ALT+← / →")
+                .size(style.font_size - 2.0)
+                .color(MUTED),
+        );
+        ui.label(
+            RichText::new("switch workspace")
+                .size(style.font_size - 2.0)
+                .color(MUTED),
+        );
     });
 }
 
 fn render_windows_widget(ui: &mut egui::Ui, context: &mut DashboardContext<'_>) {
     let style = context.style;
     widget_frame(ui, "WINDOWS", style, |ui| {
-        ui.label(RichText::new(format!("INTERNAL  {:02}", context.local_windows)).color(DashboardStyle::color(style.text)));
-        ui.label(RichText::new(format!("COMPOSITOR {:02}", context.compositor_windows.len())).color(DashboardStyle::color(style.text)));
+        ui.label(
+            RichText::new(format!("INTERNAL  {:02}", context.local_windows))
+                .color(DashboardStyle::color(style.text)),
+        );
+        ui.label(
+            RichText::new(format!(
+                "COMPOSITOR {:02}",
+                context.compositor_windows.len()
+            ))
+            .color(DashboardStyle::color(style.text)),
+        );
         ui.add_space(8.0);
         for window in context.compositor_windows.iter().take(3) {
-            let title = if window.title.is_empty() { &window.app_id } else { &window.title };
-            ui.label(RichText::new(format!("· {title}")).size(style.font_size - 2.0).color(MUTED));
+            let title = if window.title.is_empty() {
+                &window.app_id
+            } else {
+                &window.title
+            };
+            ui.label(
+                RichText::new(format!("· {title}"))
+                    .size(style.font_size - 2.0)
+                    .color(MUTED),
+            );
         }
         if context.compositor_windows.is_empty() && context.local_windows == 0 {
-            ui.label(RichText::new("No application windows").size(style.font_size - 2.0).color(MUTED));
+            ui.label(
+                RichText::new("No application windows")
+                    .size(style.font_size - 2.0)
+                    .color(MUTED),
+            );
         }
     });
 }
 
 fn render_system_widget(ui: &mut egui::Ui, context: &mut DashboardContext<'_>) {
     let style = context.style;
-    let status = if context.compositor_available { "ONLINE" } else { "WAITING FOR APP" };
+    let status = if context.compositor_available {
+        "ONLINE"
+    } else {
+        "WAITING FOR APP"
+    };
     widget_frame(ui, "SYSTEM", style, |ui| {
-        ui.label(RichText::new(format!("COMPOSITOR  {status}")).color(if context.compositor_available { GREEN } else { MUTED }));
-        ui.label(RichText::new(format!("APPLICATIONS  {:03}", context.installed_apps)).color(DashboardStyle::color(style.text)));
+        ui.label(RichText::new(format!("COMPOSITOR  {status}")).color(
+            if context.compositor_available {
+                GREEN
+            } else {
+                MUTED
+            },
+        ));
+        ui.label(
+            RichText::new(format!("APPLICATIONS  {:03}", context.installed_apps))
+                .color(DashboardStyle::color(style.text)),
+        );
         ui.add_space(8.0);
-        ui.label(RichText::new("CTRL+SPACE  launch").size(style.font_size - 2.0).color(MUTED));
-        ui.label(RichText::new("ESC          dismiss").size(style.font_size - 2.0).color(MUTED));
+        ui.label(
+            RichText::new("CTRL+SPACE  launch")
+                .size(style.font_size - 2.0)
+                .color(MUTED),
+        );
+        ui.label(
+            RichText::new("ESC          dismiss")
+                .size(style.font_size - 2.0)
+                .color(MUTED),
+        );
     });
 }
 
@@ -627,27 +769,69 @@ fn render_clock_widget(ui: &mut egui::Ui, context: &mut DashboardContext<'_>) {
     let style = context.style;
     let (_, _, _, _, hour, minute, second, _) = local_time_parts();
     widget_frame(ui, "LOCAL TIME", style, |ui| {
-        ui.label(RichText::new(format!("{hour:02}:{minute:02}:{second:02}")).size(style.font_size + 15.0).strong().color(DashboardStyle::color(style.accent)));
-        ui.label(RichText::new("LOCAL SYSTEM CLOCK").size(style.font_size - 3.0).color(MUTED));
+        ui.label(
+            RichText::new(format!("{hour:02}:{minute:02}:{second:02}"))
+                .size(style.font_size + 15.0)
+                .strong()
+                .color(DashboardStyle::color(style.accent)),
+        );
+        ui.label(
+            RichText::new("LOCAL SYSTEM CLOCK")
+                .size(style.font_size - 3.0)
+                .color(MUTED),
+        );
     });
-    ui.ctx().request_repaint_after(std::time::Duration::from_secs(1));
+    ui.ctx()
+        .request_repaint_after(std::time::Duration::from_secs(1));
 }
 
 fn render_calendar_widget(ui: &mut egui::Ui, context: &mut DashboardContext<'_>) {
     let style = context.style;
     let (year, month, day, weekday, _, _, _, _) = local_time_parts();
-    let month_names = ["JANUARY","FEBRUARY","MARCH","APRIL","MAY","JUNE","JULY","AUGUST","SEPTEMBER","OCTOBER","NOVEMBER","DECEMBER"];
-    let days = match month { 1|3|5|7|8|10|12 => 31, 4|6|9|11 => 30, 2 if year % 4 == 0 && (year % 100 != 0 || year % 400 == 0) => 29, 2 => 28, _ => 30 };
+    let month_names = [
+        "JANUARY",
+        "FEBRUARY",
+        "MARCH",
+        "APRIL",
+        "MAY",
+        "JUNE",
+        "JULY",
+        "AUGUST",
+        "SEPTEMBER",
+        "OCTOBER",
+        "NOVEMBER",
+        "DECEMBER",
+    ];
+    let days = match month {
+        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+        4 | 6 | 9 | 11 => 30,
+        2 if year % 4 == 0 && (year % 100 != 0 || year % 400 == 0) => 29,
+        2 => 28,
+        _ => 30,
+    };
     let first_weekday = (weekday + 7 - ((day - 1) % 7)) % 7;
     widget_frame(ui, "CALENDAR", style, |ui| {
-        ui.label(RichText::new(format!("{} {year}", month_names[(month - 1) as usize])).strong().color(DashboardStyle::color(style.accent)));
-        ui.label(RichText::new("Su Mo Tu We Th Fr Sa").size(style.font_size - 2.0).color(MUTED));
+        ui.label(
+            RichText::new(format!("{} {year}", month_names[(month - 1) as usize]))
+                .strong()
+                .color(DashboardStyle::color(style.accent)),
+        );
+        ui.label(
+            RichText::new("Su Mo Tu We Th Fr Sa")
+                .size(style.font_size - 2.0)
+                .color(MUTED),
+        );
         let mut line = String::new();
-        for _ in 0..first_weekday { line.push_str("   "); }
+        for _ in 0..first_weekday {
+            line.push_str("   ");
+        }
         for current in 1..=days {
             line.push_str(&format!("{current:>2} "));
             if (first_weekday + current) % 7 == 0 || current == days {
-                ui.label(RichText::new(line.trim_end().to_owned()).color(DashboardStyle::color(style.text)));
+                ui.label(
+                    RichText::new(line.trim_end().to_owned())
+                        .color(DashboardStyle::color(style.text)),
+                );
                 line.clear();
             }
         }
@@ -671,45 +855,76 @@ fn system_memory() -> Option<(u64, u64)> {
 fn render_resources_widget(ui: &mut egui::Ui, context: &mut DashboardContext<'_>) {
     let style = context.style;
     let memory = system_memory();
-    let load = fs::read_to_string("/proc/loadavg").ok().and_then(|value| value.split_whitespace().next()?.parse::<f32>().ok());
-    let uptime = fs::read_to_string("/proc/uptime").ok().and_then(|value| value.split_whitespace().next()?.parse::<f64>().ok());
+    let load = fs::read_to_string("/proc/loadavg")
+        .ok()
+        .and_then(|value| value.split_whitespace().next()?.parse::<f32>().ok());
+    let uptime = fs::read_to_string("/proc/uptime")
+        .ok()
+        .and_then(|value| value.split_whitespace().next()?.parse::<f64>().ok());
     widget_frame(ui, "RESOURCES", style, |ui| {
         if let Some((total, available)) = memory {
             let used = total.saturating_sub(available);
             let percent = used as f32 / total.max(1) as f32;
-            ui.label(RichText::new(format!("MEMORY  {:.1} / {:.1} GiB", used as f64 / 1_048_576.0, total as f64 / 1_048_576.0)).color(DashboardStyle::color(style.text)));
-            let filled = (percent.clamp(0.0, 1.0) * 16.0).round() as usize;
-            let bar = format!(
-                "{}{}",
-                "█".repeat(filled),
-                "░".repeat(16 - filled)
+            ui.label(
+                RichText::new(format!(
+                    "MEMORY  {:.1} / {:.1} GiB",
+                    used as f64 / 1_048_576.0,
+                    total as f64 / 1_048_576.0
+                ))
+                .color(DashboardStyle::color(style.text)),
             );
+            let filled = (percent.clamp(0.0, 1.0) * 16.0).round() as usize;
+            let bar = format!("{}{}", "█".repeat(filled), "░".repeat(16 - filled));
             ui.label(RichText::new(bar).color(DashboardStyle::color(style.accent)));
         } else {
             ui.label(RichText::new("Memory data unavailable").color(MUTED));
         }
         if let Some(load) = load {
-            ui.label(RichText::new(format!("LOAD AVG  {load:.2}")).color(DashboardStyle::color(style.text)));
+            ui.label(
+                RichText::new(format!("LOAD AVG  {load:.2}"))
+                    .color(DashboardStyle::color(style.text)),
+            );
         }
         if let Some(uptime) = uptime {
             let hours = (uptime as u64) / 3600;
-            ui.label(RichText::new(format!("UPTIME  {}d {:02}h", hours / 24, hours % 24)).color(MUTED));
+            ui.label(
+                RichText::new(format!("UPTIME  {}d {:02}h", hours / 24, hours % 24))
+                    .color(MUTED),
+            );
         }
     });
 }
 
 fn render_focus_widget(ui: &mut egui::Ui, context: &mut DashboardContext<'_>) {
     let style = context.style;
-    let elapsed = context.focus_started.as_ref().map(|started| started.elapsed().as_secs()).unwrap_or(0);
+    let elapsed = context
+        .focus_started
+        .as_ref()
+        .map(|started| started.elapsed().as_secs())
+        .unwrap_or(0);
     let remaining = 25 * 60_u64 - elapsed.min(25 * 60);
     widget_frame(ui, "FOCUS / POMODORO", style, |ui| {
-        ui.label(RichText::new(format!("{:02}:{:02}", remaining / 60, remaining % 60)).size(style.font_size + 12.0).strong().color(DashboardStyle::color(style.accent)));
+        ui.label(
+            RichText::new(format!("{:02}:{:02}", remaining / 60, remaining % 60))
+                .size(style.font_size + 12.0)
+                .strong()
+                .color(DashboardStyle::color(style.accent)),
+        );
         if remaining == 0 {
-            ui.label(RichText::new("SESSION COMPLETE · TAKE A BREAK").size(style.font_size - 3.0).color(GREEN));
-            if ui.small_button("↻  RESET").clicked() { *context.focus_started = None; }
+            ui.label(
+                RichText::new("SESSION COMPLETE · TAKE A BREAK")
+                    .size(style.font_size - 3.0)
+                    .color(GREEN),
+            );
+            if ui.small_button("↻  RESET").clicked() {
+                *context.focus_started = None;
+            }
         } else if context.focus_started.is_some() {
-            if ui.small_button("■  RESET").clicked() { *context.focus_started = None; }
-            ui.ctx().request_repaint_after(std::time::Duration::from_secs(1));
+            if ui.small_button("■  RESET").clicked() {
+                *context.focus_started = None;
+            }
+            ui.ctx()
+                .request_repaint_after(std::time::Duration::from_secs(1));
         } else if ui.small_button("▶  START 25 MIN").clicked() {
             *context.focus_started = Some(std::time::Instant::now());
         }
@@ -719,9 +934,20 @@ fn render_focus_widget(ui: &mut egui::Ui, context: &mut DashboardContext<'_>) {
 fn render_scratchpad_widget(ui: &mut egui::Ui, context: &mut DashboardContext<'_>) {
     let style = context.style;
     widget_frame(ui, "SCRATCHPAD", style, |ui| {
-        let response = ui.add(egui::TextEdit::multiline(context.scratchpad).desired_rows(4).desired_width(f32::INFINITY).hint_text("Jot something down…"));
-        if response.changed() { context.scratchpad_changed = true; }
-        ui.label(RichText::new("SAVED WITH DESKTOP SETTINGS").size(style.font_size - 4.0).color(MUTED));
+        let response = ui.add(
+            egui::TextEdit::multiline(context.scratchpad)
+                .desired_rows(4)
+                .desired_width(f32::INFINITY)
+                .hint_text("Jot something down…"),
+        );
+        if response.changed() {
+            context.scratchpad_changed = true;
+        }
+        ui.label(
+            RichText::new("SAVED WITH DESKTOP SETTINGS")
+                .size(style.font_size - 4.0)
+                .color(MUTED),
+        );
     });
 }
 
@@ -739,9 +965,16 @@ fn render_daily_prompt_widget(ui: &mut egui::Ui, context: &mut DashboardContext<
         "Make something beautiful out of plain text.",
     ];
     widget_frame(ui, "DAILY TRANSMISSION", style, |ui| {
-        ui.label(RichText::new(prompts[(day as usize) % prompts.len()]).color(DashboardStyle::color(style.text)));
+        ui.label(
+            RichText::new(prompts[(day as usize) % prompts.len()])
+                .color(DashboardStyle::color(style.text)),
+        );
         ui.add_space(6.0);
-        ui.label(RichText::new("ONE PROMPT · ONE SMALL QUEST").size(style.font_size - 3.0).color(MUTED));
+        ui.label(
+            RichText::new("ONE PROMPT · ONE SMALL QUEST")
+                .size(style.font_size - 3.0)
+                .color(MUTED),
+        );
     });
 }
 
@@ -754,7 +987,11 @@ fn render_terminal_pet_widget(ui: &mut egui::Ui, context: &mut DashboardContext<
         (" (-.- ) zZ\n  (  _  )", "sleeping · do not disturb")
     };
     widget_frame(ui, "TERMINAL PET", style, |ui| {
-        ui.label(RichText::new(pet).size(style.font_size + 2.0).color(DashboardStyle::color(style.accent)));
+        ui.label(
+            RichText::new(pet)
+                .size(style.font_size + 2.0)
+                .color(DashboardStyle::color(style.accent)),
+        );
         ui.label(RichText::new(mood).size(style.font_size - 3.0).color(MUTED));
     });
 }
@@ -1832,7 +2069,11 @@ impl TerminalDesktop {
             focus_started: &mut self.focus_started,
             scratchpad_changed: false,
         };
-        let visible_widgets = self.dashboard.order.iter().copied()
+        let visible_widgets = self
+            .dashboard
+            .order
+            .iter()
+            .copied()
             .filter(|widget| self.dashboard.visible(*widget))
             .collect::<Vec<_>>();
         egui::Grid::new("terminal-desktop-widget-grid")
@@ -1840,7 +2081,9 @@ impl TerminalDesktop {
             .spacing(Vec2::new(12.0, 12.0))
             .show(ui, |ui| {
                 for (index, widget) in visible_widgets.iter().enumerate() {
-                    if let Some(definition) = DASHBOARD_WIDGETS.iter().find(|item| item.id == *widget) {
+                    if let Some(definition) =
+                        DASHBOARD_WIDGETS.iter().find(|item| item.id == *widget)
+                    {
                         (definition.render)(ui, &mut context);
                     }
                     if (index + 1) % self.dashboard.columns.clamp(1, 5) == 0 {
@@ -2216,9 +2459,11 @@ mod tests {
             .map(|definition| definition.id)
             .collect::<std::collections::HashSet<_>>();
         assert_eq!(ids.len(), DASHBOARD_WIDGETS.len());
-        assert!(DASHBOARD_WIDGETS
-            .iter()
-            .all(|definition| DASHBOARD_WIDGETS.iter().any(|candidate| candidate.id == definition.id)));
+        assert!(DASHBOARD_WIDGETS.iter().all(|definition| {
+            DASHBOARD_WIDGETS
+                .iter()
+                .any(|candidate| candidate.id == definition.id)
+        }));
     }
 
     #[test]
@@ -2231,11 +2476,29 @@ mod tests {
             workspace_count: 6,
             active_workspace: 5,
             dashboard: DashboardPreferences {
-                workspace: false, windows: true, system: false,
-                order: [DashboardWidget::System, DashboardWidget::Workspace, DashboardWidget::Windows, DashboardWidget::Clock, DashboardWidget::Calendar, DashboardWidget::Resources, DashboardWidget::Focus, DashboardWidget::Scratchpad, DashboardWidget::DailyPrompt, DashboardWidget::TerminalPet],
+                workspace: false,
+                windows: true,
+                system: false,
+                order: [
+                    DashboardWidget::System,
+                    DashboardWidget::Workspace,
+                    DashboardWidget::Windows,
+                    DashboardWidget::Clock,
+                    DashboardWidget::Calendar,
+                    DashboardWidget::Resources,
+                    DashboardWidget::Focus,
+                    DashboardWidget::Scratchpad,
+                    DashboardWidget::DailyPrompt,
+                    DashboardWidget::TerminalPet,
+                ],
                 ..DashboardPreferences::default()
             },
-            style: DashboardStyle { font: DashboardFont::Proportional, font_size: 16.0, accent: [220, 100, 140], ..DashboardStyle::default() },
+            style: DashboardStyle {
+                font: DashboardFont::Proportional,
+                font_size: 16.0,
+                accent: [220, 100, 140],
+                ..DashboardStyle::default()
+            },
             scratchpad: "test note\nsecond line".to_owned(),
         };
 
