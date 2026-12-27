@@ -352,7 +352,7 @@ impl Default for DashboardPreferences {
             scratchpad: true,
             daily_prompt: true,
             terminal_pet: true,
-            columns: 3,
+            columns: 4,
             order: [
                 DashboardWidget::Workspace,
                 DashboardWidget::Windows,
@@ -678,7 +678,7 @@ fn render_resources_widget(ui: &mut egui::Ui, context: &mut DashboardContext<'_>
             let used = total.saturating_sub(available);
             let percent = used as f32 / total.max(1) as f32;
             ui.label(RichText::new(format!("MEMORY  {:.1} / {:.1} GiB", used as f64 / 1_048_576.0, total as f64 / 1_048_576.0)).color(DashboardStyle::color(style.text)));
-            ui.add(egui::ProgressBar::new(percent).desired_width(160.0).fill(DashboardStyle::color(style.accent)));
+            let filled = (percent.clamp(0.0, 1.0) * 16.0).round() as usize;\n            let bar = format!(\n                "{}{}",\n                "█".repeat(filled),\n                "░".repeat(16 - filled)\n            );\n            ui.label(RichText::new(bar).color(DashboardStyle::color(style.accent)));
         } else {
             ui.label(RichText::new("Memory data unavailable").color(MUTED));
         }
@@ -2268,7 +2268,7 @@ mod tests {
 
         assert_eq!(loaded.workspace_count, 8);
         assert_eq!(loaded.active_workspace, 8);
-        assert_eq!(loaded.dashboard.columns, 3);
+        assert_eq!(loaded.dashboard.columns, 4);
     }
 
     #[test]
