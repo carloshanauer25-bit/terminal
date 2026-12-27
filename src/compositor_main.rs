@@ -20,7 +20,7 @@ use std::{
     path::PathBuf,
     process::{Child, Command},
     sync::Arc,
-    time::Instant,
+    time::{Duration, Instant},
 };
 
 use move_grab::MoveSurfaceGrab;
@@ -126,6 +126,9 @@ struct Compositor {
     session_locked: bool,
     lock_surfaces: Vec<LockSurface>,
     pending_lock_confirmation: Option<SessionLocker>,
+    idle_lock_timeout: Option<Duration>,
+    last_activity: Instant,
+    idle_lock_started: bool,
     seat: Seat<Self>,
 }
 
@@ -1272,6 +1275,8 @@ impl SessionLockHandler for Compositor {
 
     fn unlock(&mut self) {
         self.session_locked = false;
+        self.last_activity = Instant::now();
+        self.idle_lock_started = false;
         self.lock_surfaces.clear();
         self.pending_lock_confirmation = None;
         self.focused_window = self.topmost_window_id();
@@ -1340,6 +1345,11 @@ fn main() -> Result<(), Box<dyn Error>> {
     let compositor_state = CompositorState::new::<Compositor>(&display_handle);
     let session_lock_state =
         SessionLockManagerState::new::<Compositor, _>(&display_handle, |_| true);
+    let idle_lock_timeout = std::env::var("TERMINAL_LOCK_TIMEOUT_SECS")
+        .ok()
+        .and_then(|value| value.parse::<u64>().ok())
+        .filter(|seconds| *seconds > 0)
+        .map(Duration::from_secs);
     let shm_state = ShmState::new::<Compositor>(&display_handle, vec![]);
     let mut seat_state = SeatState::new();
     let seat = seat_state.new_wl_seat(&display_handle, "terminal");
@@ -1373,6 +1383,9 @@ fn main() -> Result<(), Box<dyn Error>> {
         session_locked: false,
         lock_surfaces: Vec::new(),
         pending_lock_confirmation: None,
+        idle_lock_timeout,
+        last_activity: Instant::now(),
+        idle_lock_started: false,
         seat,
     };
 
@@ -1499,6 +1512,10 @@ fn main() -> Result<(), Box<dyn Error>> {
                 );
             }
             WinitEvent::Input(InputEvent::Keyboard { event }) => {
+                if !state.session_locked {
+                    state.last_activity = Instant::now();
+                    state.idle_lock_started = false;
+                }
                 let state_value = event.state();
                 let lock_requested = keyboard.input::<(), _>(
                     &mut state,
@@ -1518,16 +1535,17 @@ fn main() -> Result<(), Box<dyn Error>> {
                     },
                 );
                 if lock_requested.is_some() && !state.session_locked {
-                    if let Err(error) = Command::new("swaylock")
-                        .env("WAYLAND_DISPLAY", &socket_name)
-                        .env("XDG_SESSION_TYPE", "wayland")
-                        .spawn()
-                    {
-                        eprintln!("Terminal: Super+L could not start swaylock: {error}");
+                    match spawn_lock_client(&socket_name) {
+                        Ok(child) => children.push(child),
+                        Err(error) => eprintln!("Terminal: Super+L could not start swaylock: {error}"),
                     }
                 }
             }
             WinitEvent::Input(InputEvent::PointerMotionAbsolute { event, .. }) => {
+                if !state.session_locked {
+                    state.last_activity = Instant::now();
+                    state.idle_lock_started = false;
+                }
                 let logical_size: smithay::utils::Size<i32, smithay::utils::Logical> =
                     (output_size.w, output_size.h).into();
                 let location = event.position_transformed(logical_size);
@@ -1547,6 +1565,10 @@ fn main() -> Result<(), Box<dyn Error>> {
                 pointer.frame(&mut state);
             }
             WinitEvent::Input(InputEvent::PointerButton { event, .. }) => {
+                if !state.session_locked {
+                    state.last_activity = Instant::now();
+                    state.idle_lock_started = false;
+                }
                 let pointer = state.seat.get_pointer().expect("pointer capability");
                 let serial = SERIAL_COUNTER.next_serial();
                 if event.state() == ButtonState::Pressed {
@@ -1594,6 +1616,19 @@ fn main() -> Result<(), Box<dyn Error>> {
         }
         if state.should_exit {
             break 'running;
+        }
+
+        if !state.session_locked && !state.idle_lock_started {
+            if state
+                .idle_lock_timeout
+                .is_some_and(|timeout| state.last_activity.elapsed() >= timeout)
+            {
+                state.idle_lock_started = true;
+                match spawn_lock_client(&socket_name) {
+                    Ok(child) => children.push(child),
+                    Err(error) => eprintln!("Terminal: idle lock could not start swaylock: {error}"),
+                }
+            }
         }
 
         children.retain_mut(|child| !matches!(child.try_wait(), Ok(Some(_)) | Err(_)));
@@ -1707,6 +1742,13 @@ fn main() -> Result<(), Box<dyn Error>> {
     }
     let _ = std::fs::remove_file(&control_path);
     Ok(())
+}
+
+fn spawn_lock_client(wayland_display: &std::ffi::OsStr) -> std::io::Result<Child> {
+    Command::new("swaylock")
+        .env("WAYLAND_DISPLAY", wayland_display)
+        .env("XDG_SESSION_TYPE", "wayland")
+        .spawn()
 }
 
 fn spawn_application(
