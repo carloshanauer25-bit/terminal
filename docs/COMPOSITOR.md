@@ -68,6 +68,12 @@ cargo build --features compositor --bins
 
 Closing Terminal Desktop stops the nested compositor. This launcher intentionally does not change the user's login session, install a display manager entry, or start a DRM/KMS backend. It is a development integration step, not the standalone session implementation.
 
+## Session locking
+
+The nested compositor now advertises Smithay's `ext-session-lock-v1` protocol. Pressing **Super+L** starts `swaylock`; its lock surface is rendered by Terminal's compositor above every application and workspace. Once a lock request arrives, the compositor clears application keyboard focus, routes pointer hit-testing only to the lock surface, and does not confirm the lock until a cleared/locked frame has been submitted. Unlocking through the session-lock protocol restores the topmost application focus.
+
+Install `swaylock` in the host Linux environment before using the shortcut. Swaylock performs the account-password authentication through the system's PAM stack; Terminal does not collect or store passwords. The lock protocol server is part of the compositor, so this is more than an ordinary fullscreen window. The current shortcut is available in the nested Winit development backend. Automatic idle/suspend locking, a native Terminal-designed lock client, and direct-backend input integration are not implemented yet. Until those are added and runtime-tested, treat this as an initial lock integration rather than a production security certification.
+
 ## Development safety
 
 - Never replace the user's login session or host compositor during development.
