@@ -48,7 +48,7 @@ use smithay::{
     },
     input::{
         Seat, SeatHandler, SeatState,
-        keyboard::FilterResult,
+        keyboard::{keysyms, FilterResult, KeyState},
         pointer::{ButtonEvent, Focus, GrabStartData as PointerGrabStartData, MotionEvent},
     },
     output::{Mode, Output, PhysicalProperties, Subpixel},
@@ -87,6 +87,7 @@ use smithay::{
             PopupSurface, PositionerState, ToplevelSurface, XdgShellHandler, XdgShellState,
             XdgToplevelSurfaceData,
         },
+        session_lock::{LockSurface, SessionLockHandler, SessionLockManagerState, SessionLocker},
         shm::{ShmHandler, ShmState},
         xwayland_keyboard_grab::{XWaylandKeyboardGrabHandler, XWaylandKeyboardGrabState},
         xwayland_shell::{XWaylandShellHandler, XWaylandShellState},
@@ -121,6 +122,10 @@ struct Compositor {
     next_window_id: u64,
     pointer_location: Point<f64, Logical>,
     should_exit: bool,
+    session_lock_state: SessionLockManagerState,
+    session_locked: bool,
+    lock_surfaces: Vec<LockSurface>,
+    pending_lock_confirmation: Option<SessionLocker>,
     seat: Seat<Self>,
 }
 
@@ -151,6 +156,14 @@ impl Compositor {
         &self,
         location: Point<f64, Logical>,
     ) -> Option<(WlSurface, Point<f64, Logical>)> {
+        if self.session_locked {
+            return self.lock_surfaces.iter().find_map(|lock_surface| {
+                lock_surface
+                    .wl_surface()
+                    .surface_under(location)
+                    .map(|(surface, surface_location)| (surface, surface_location))
+            });
+        }
         self.space.elements().rev().find_map(|window| {
             let window_location = self.space.element_location(window)?;
             let local_location = location - window_location.to_f64();
@@ -166,6 +179,9 @@ impl Compositor {
     }
 
     fn window_under(&self, location: Point<f64, Logical>) -> Option<Window> {
+        if self.session_locked {
+            return None;
+        }
         self.space.elements().rev().find_map(|window| {
             let window_location = self.space.element_location(window)?;
             window
@@ -1227,6 +1243,71 @@ smithay::delegate_seat!(Compositor);
 smithay::delegate_data_device!(Compositor);
 smithay::delegate_xwayland_shell!(Compositor);
 smithay::delegate_xwayland_keyboard_grab!(Compositor);
+smithay::delegate_session_lock!(Compositor);
+
+impl SessionLockHandler for Compositor {
+    fn lock_state(&mut self) -> &mut SessionLockManagerState {
+        &mut self.session_lock_state
+    }
+
+    fn lock(&mut self, confirmation: SessionLocker) {
+        self.session_locked = true;
+        self.lock_surfaces.clear();
+        self.pending_lock_confirmation = Some(confirmation);
+        self.focused_window = None;
+        if let Some(keyboard) = self.seat.get_keyboard() {
+            keyboard.set_focus(self, None, SERIAL_COUNTER.next_serial());
+        }
+        if let Some(pointer) = self.seat.get_pointer() {
+            pointer.motion(
+                self,
+                None,
+                &MotionEvent {
+                    location: self.pointer_location,
+                    serial: SERIAL_COUNTER.next_serial(),
+                    time: 0,
+                },
+            );
+            pointer.frame(self);
+        }
+    }
+
+    fn unlock(&mut self) {
+        self.session_locked = false;
+        self.lock_surfaces.clear();
+        self.pending_lock_confirmation = None;
+        self.focused_window = self.topmost_window_id();
+        let focused = self
+            .focused_window
+            .and_then(|id| self.windows.get(&id))
+            .and_then(|managed| managed.window.wl_surface())
+            .map(|surface| surface.into_owned());
+        if let Some(keyboard) = self.seat.get_keyboard() {
+            keyboard.set_focus(self, focused, SERIAL_COUNTER.next_serial());
+        }
+    }
+
+    fn new_surface(&mut self, surface: LockSurface, _output: smithay::reexports::wayland_server::protocol::wl_output::WlOutput) {
+        let wl_surface = surface.wl_surface().clone();
+        self.lock_surfaces.push(surface);
+        if let Some(keyboard) = self.seat.get_keyboard() {
+            keyboard.set_focus(self, Some(wl_surface.clone()), SERIAL_COUNTER.next_serial());
+        }
+        if let Some(pointer) = self.seat.get_pointer() {
+            let focus = Some((wl_surface, self.pointer_location));
+            pointer.motion(
+                self,
+                focus,
+                &MotionEvent {
+                    location: self.pointer_location,
+                    serial: SERIAL_COUNTER.next_serial(),
+                    time: 0,
+                },
+            );
+            pointer.frame(self);
+        }
+    }
+}
 
 fn main() -> Result<(), Box<dyn Error>> {
     let initial_command: Vec<_> = std::env::args_os().skip(1).collect();
@@ -1249,6 +1330,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let mut display: Display<Compositor> = Display::new()?;
     let display_handle = display.handle();
     let compositor_state = CompositorState::new::<Compositor>(&display_handle);
+    let session_lock_state = SessionLockManagerState::new::<Compositor, _>(&display_handle, |_| true);
     let shm_state = ShmState::new::<Compositor>(&display_handle, vec![]);
     let mut seat_state = SeatState::new();
     let seat = seat_state.new_wl_seat(&display_handle, "terminal");
@@ -1278,6 +1360,10 @@ fn main() -> Result<(), Box<dyn Error>> {
         next_window_id: 1,
         pointer_location: (0.0, 0.0).into(),
         should_exit: false,
+        session_lock_state,
+        session_locked: false,
+        lock_surfaces: Vec::new(),
+        pending_lock_confirmation: None,
         seat,
     };
 
@@ -1404,14 +1490,29 @@ fn main() -> Result<(), Box<dyn Error>> {
                 );
             }
             WinitEvent::Input(InputEvent::Keyboard { event }) => {
-                keyboard.input::<(), _>(
+                let state_value = event.state();
+                let lock_requested = keyboard.input::<(), _>(
                     &mut state,
                     event.key_code(),
-                    event.state(),
+                    state_value,
                     0.into(),
                     event.time() as u32,
-                    |_, _, _| FilterResult::Forward,
+                    |_, modifiers, key| {
+                        if modifiers.logo
+                            && key.modified_sym() == keysyms::KEY_l
+                            && state_value == KeyState::Pressed
+                        {
+                            FilterResult::Intercept(())
+                        } else {
+                            FilterResult::Forward
+                        }
+                    },
                 );
+                if lock_requested.is_some() && !state.session_locked {
+                    if let Err(error) = Command::new("swaylock").spawn() {
+                        eprintln!("Terminal: Super+L could not start swaylock: {error}");
+                    }
+                }
             }
             WinitEvent::Input(InputEvent::PointerMotionAbsolute { event, .. }) => {
                 let logical_size: smithay::utils::Size<i32, smithay::utils::Logical> =
@@ -1488,7 +1589,23 @@ fn main() -> Result<(), Box<dyn Error>> {
         let damage = Rectangle::from_size(size);
         {
             let (renderer, mut framebuffer) = backend.bind()?;
-            let elements = state
+            let elements = if state.session_locked {
+                state
+                    .lock_surfaces
+                    .iter()
+                    .flat_map(|lock_surface| {
+                        render_elements_from_surface_tree(
+                            renderer,
+                            lock_surface.wl_surface(),
+                            (0, 0),
+                            1.0,
+                            1.0,
+                            Kind::Unspecified,
+                        )
+                    })
+                    .collect::<Vec<WaylandSurfaceRenderElement<GlesRenderer>>>()
+            } else {
+                state
                 .space
                 .elements()
                 .flat_map(|window| {
@@ -1523,13 +1640,15 @@ fn main() -> Result<(), Box<dyn Error>> {
                     }
                     elements
                 })
-                .collect::<Vec<WaylandSurfaceRenderElement<GlesRenderer>>>();
+                .collect::<Vec<WaylandSurfaceRenderElement<GlesRenderer>>>()
+            };
 
             let mut frame = renderer.render(&mut framebuffer, size, Transform::Flipped180)?;
             frame.clear(Color32F::new(0.055, 0.065, 0.085, 1.0), &[damage])?;
             draw_render_elements(&mut frame, 1.0, &elements, &[damage])?;
             frame.finish()?;
 
+            if !state.session_locked {
             for window in state.space.elements() {
                 if let Some(surface) = window.wl_surface() {
                     let surface = surface.as_ref();
@@ -1538,6 +1657,11 @@ fn main() -> Result<(), Box<dyn Error>> {
                     for (popup, _) in PopupManager::popups_for_surface(surface) {
                         send_frame_callbacks(popup.wl_surface(), frame_time);
                     }
+                }
+            }
+            } else {
+                for lock_surface in &state.lock_surfaces {
+                    send_frame_callbacks(lock_surface.wl_surface(), start_time.elapsed().as_millis() as u32);
                 }
             }
 
@@ -1554,6 +1678,9 @@ fn main() -> Result<(), Box<dyn Error>> {
         }
 
         backend.submit(Some(&[damage]))?;
+        if let Some(confirmation) = state.pending_lock_confirmation.take() {
+            confirmation.lock();
+        }
     }
 
     for child in &mut children {
