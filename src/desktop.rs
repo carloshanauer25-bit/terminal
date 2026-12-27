@@ -888,8 +888,7 @@ fn render_resources_widget(ui: &mut egui::Ui, context: &mut DashboardContext<'_>
         if let Some(uptime) = uptime {
             let hours = (uptime as u64) / 3600;
             ui.label(
-                RichText::new(format!("UPTIME  {}d {:02}h", hours / 24, hours % 24))
-                    .color(MUTED),
+                RichText::new(format!("UPTIME  {}d {:02}h", hours / 24, hours % 24)).color(MUTED),
             );
         }
     });
