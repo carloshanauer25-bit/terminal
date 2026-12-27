@@ -297,7 +297,12 @@ impl DesktopSettings {
                         .filter_map(DashboardWidget::parse)
                         .collect::<Vec<_>>();
                     if parsed.len() == 3
-                        && parsed.iter().copied().collect::<std::collections::HashSet<_>>().len() == 3
+                        && parsed
+                            .iter()
+                            .copied()
+                            .collect::<std::collections::HashSet<_>>()
+                            .len()
+                            == 3
                     {
                         settings.dashboard.order = [parsed[0], parsed[1], parsed[2]];
                     }
@@ -1384,7 +1389,7 @@ impl TerminalDesktop {
                     .fill(SURFACE)
                     .stroke(egui::Stroke::new(1.0, BORDER))
                     .inner_margin(egui::Margin::same(12))
-                     .show(
+                    .show(
                         &mut columns[visible_widgets
                             .iter()
                             .position(|widget| *widget == DashboardWidget::Workspace)
@@ -1947,7 +1952,7 @@ mod tests {
             "terminal-desktop-settings-invalid-{}.conf",
             std::process::id()
         ));
-        std::fs::write(&path, "workspace_count=99\\nactive_workspace=42\\n")
+        std::fs::write(&path, "workspace_count=99\nactive_workspace=42\n")
             .expect("settings fixture should be written");
 
         let loaded = DesktopSettings::load(&path);
