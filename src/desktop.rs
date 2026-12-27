@@ -183,6 +183,7 @@ pub struct TerminalDesktop {
     window_manager: WindowManager,
     launcher_open: bool,
     launcher_query: String,
+    launcher_selection: usize,
     active_workspace: usize,
     workspace_count: usize,
     terminal_sessions: HashMap<u64, TerminalPane>,
@@ -213,6 +214,7 @@ impl TerminalDesktop {
             window_manager: WindowManager::default(),
             launcher_open: false,
             launcher_query: String::new(),
+            launcher_selection: 0,
             active_workspace: 1,
             workspace_count: 4,
             terminal_sessions: HashMap::new(),
@@ -1342,15 +1344,86 @@ impl TerminalDesktop {
         if !self.launcher_open {
             return;
         }
-        let mut installed = self.app_registry.apps().to_vec();
+
+        let query = self.launcher_query.to_lowercase();
+        let mut entries = [DesktopApp::Terminal, DesktopApp::Files, DesktopApp::Steam]
+            .into_iter()
+            .filter(|app| app.title().to_lowercase().contains(&query))
+            .map(|app| {
+                (
+                    format!("builtin:{}", app.title().to_lowercase()),
+                    format!("{}  {}", app.icon(), app.title()),
+                    true,
+                )
+            })
+            .collect::<Vec<_>>();
+
+        let mut installed = self
+            .app_registry
+            .apps()
+            .iter()
+            .filter(|app| app.matches(&query))
+            .cloned()
+            .collect::<Vec<_>>();
         installed.sort_by_key(|app| !self.app_registry.is_favorite(&app.id));
+        entries.extend(installed.into_iter().map(|app| {
+            (
+                app.id,
+                format!(
+                    "{}  {}",
+                    app.icon.as_deref().unwrap_or("◇"),
+                    app.name
+                ),
+                false,
+            )
+        }));
+
+        if entries.is_empty() {
+            self.launcher_selection = 0;
+        } else {
+            self.launcher_selection = self.launcher_selection.min(entries.len() - 1);
+        }
+
+        let (up, down, enter) = ctx.input(|input| {
+            (
+                input.key_pressed(egui::Key::ArrowUp),
+                input.key_pressed(egui::Key::ArrowDown),
+                input.key_pressed(egui::Key::Enter),
+            )
+        });
+        if up && !entries.is_empty() {
+            self.launcher_selection = self.launcher_selection.saturating_sub(1);
+        }
+        if down && !entries.is_empty() {
+            self.launcher_selection =
+                (self.launcher_selection + 1).min(entries.len().saturating_sub(1));
+        }
+        if enter {
+            if let Some((id, _, builtin)) = entries.get(self.launcher_selection).cloned() {
+                if builtin {
+                    let app = match id.as_str() {
+                        "builtin:terminal" => Some(DesktopApp::Terminal),
+                        "builtin:files" => Some(DesktopApp::Files),
+                        "builtin:steam" => Some(DesktopApp::Steam),
+                        _ => None,
+                    };
+                    if let Some(app) = app {
+                        self.open_app(app);
+                    }
+                } else {
+                    self.launch_discovered_app(&id);
+                }
+            }
+            return;
+        }
+
         egui::Area::new(Id::new("terminal-desktop-launcher"))
             .order(egui::Order::Foreground)
             .anchor(Align2::CENTER_CENTER, Vec2::ZERO)
             .show(ctx, |ui| {
                 egui::Frame::new()
                     .fill(SURFACE)
-                    .stroke(egui::Stroke::new(1.0, BORDER))
+                    .stroke(egui::Stroke::new(1.0, ACCENT))
                     .corner_radius(egui::CornerRadius::same(0))
                     .inner_margin(egui::Margin::same(12))
                     .show(ui, |ui| {
@@ -1376,111 +1449,62 @@ impl TerminalDesktop {
                             });
                         });
                         ui.add_space(10.0);
-                        ui.add(
-                            egui::TextEdit::singleline(&mut self.launcher_query)
-                                .hint_text("Search installed applications…")
-                                .desired_width(f32::INFINITY),
+                        let query_changed = ui
+                            .add(
+                                egui::TextEdit::singleline(&mut self.launcher_query)
+                                    .hint_text("Search installed applications…")
+                                    .desired_width(f32::INFINITY),
+                            )
+                            .changed();
+                        if query_changed {
+                            self.launcher_selection = 0;
+                        }
+                        ui.add_space(8.0);
+                        ui.label(
+                            RichText::new("↑ / ↓ select     ENTER launch     ESC close")
+                                .monospace()
+                                .size(10.0)
+                                .color(MUTED),
                         );
-                        ui.add_space(12.0);
-                        let query = self.launcher_query.to_lowercase();
-                        for app in [DesktopApp::Terminal, DesktopApp::Files, DesktopApp::Steam] {
-                            if !app.title().to_lowercase().contains(&query) {
-                                continue;
-                            }
-                            let clicked = ui
-                                .add(
-                                    egui::Button::new(
-                                        RichText::new(format!(
-                                            "│  {}  {}",
-                                            app.icon(),
-                                            app.title()
-                                        ))
-                                        .monospace()
-                                        .color(TEXT),
-                                    )
-                                    .fill(BG)
-                                    .min_size(Vec2::new(390.0, 34.0)),
+                        ui.add_space(8.0);
+                        for (index, (id, label, builtin)) in entries.iter().enumerate() {
+                            let selected = index == self.launcher_selection;
+                            let row = ui.add(
+                                egui::Button::new(
+                                    RichText::new(format!(
+                                        "{} {}",
+                                        if selected { "▶" } else { " " },
+                                        label
+                                    ))
+                                    .monospace()
+                                    .color(if selected { ACCENT } else { TEXT }),
                                 )
-                                .clicked();
-                            if clicked {
-                                self.open_app(app);
-                            }
-                        }
-                        let favorites = installed
-                            .iter()
-                            .filter(|app| {
-                                self.app_registry.is_favorite(&app.id) && app.matches(&query)
-                            })
-                            .collect::<Vec<_>>();
-                        if !favorites.is_empty() {
-                            ui.add_space(8.0);
-                            ui.label(
-                                RichText::new("FAVORITES")
-                                    .monospace()
-                                    .size(10.0)
-                                    .color(MUTED),
+                                .fill(if selected { RAISED } else { BG })
+                                .min_size(Vec2::new(390.0, 32.0)),
                             );
-                            for app in favorites {
-                                let label = format!(
-                                    "│  ★  {}  {}",
-                                    app.icon.as_deref().unwrap_or("◇"),
-                                    app.name
-                                );
-                                if ui
-                                    .add(
-                                        egui::Button::new(
-                                            RichText::new(label).monospace().color(TEXT),
-                                        )
-                                        .fill(BG)
-                                        .min_size(Vec2::new(390.0, 34.0)),
-                                    )
-                                    .clicked()
-                                {
-                                    self.launch_discovered_app(&app.id);
+                            if row.clicked() {
+                                self.launcher_selection = index;
+                                if *builtin {
+                                    let app = match id.as_str() {
+                                        "builtin:terminal" => Some(DesktopApp::Terminal),
+                                        "builtin:files" => Some(DesktopApp::Files),
+                                        "builtin:steam" => Some(DesktopApp::Steam),
+                                        _ => None,
+                                    };
+                                    if let Some(app) = app {
+                                        self.open_app(app);
+                                    }
+                                } else {
+                                    self.launch_discovered_app(id);
                                 }
                             }
                         }
-                        let others = installed
-                            .iter()
-                            .filter(|app| {
-                                !self.app_registry.is_favorite(&app.id) && app.matches(&query)
-                            })
-                            .collect::<Vec<_>>();
-                        if !others.is_empty() {
-                            ui.add_space(8.0);
+                        if entries.is_empty() {
                             ui.label(
-                                RichText::new("INSTALLED")
+                                RichText::new("No matching applications found.")
                                     .monospace()
-                                    .size(10.0)
                                     .color(MUTED),
                             );
-                            for app in others {
-                                let label = format!(
-                                    "│  {}  {}",
-                                    app.icon.as_deref().unwrap_or("◇"),
-                                    app.name
-                                );
-                                if ui
-                                    .add(
-                                        egui::Button::new(
-                                            RichText::new(label).monospace().color(TEXT),
-                                        )
-                                        .fill(BG)
-                                        .min_size(Vec2::new(390.0, 34.0)),
-                                    )
-                                    .clicked()
-                                {
-                                    self.launch_discovered_app(&app.id);
-                                }
-                            }
-                        }
-                        if installed.iter().all(|app| !app.matches(&query))
-                            && !query.is_empty()
-                            && !["terminal", "files", "steam"]
-                                .iter()
-                                .any(|name| name.contains(&query))
-                        {
-                            ui.label(RichText::new("No matching applications found.").color(MUTED));
                         }
                     });
             });
