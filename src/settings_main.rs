@@ -89,21 +89,38 @@ fn value<'a>(values: &'a BTreeMap<String, String>, key: &str, fallback: &'a str)
 }
 
 fn number(values: &BTreeMap<String, String>, key: &str, fallback: usize) -> usize {
-    values.get(key).and_then(|v| v.parse().ok()).unwrap_or(fallback)
+    values
+        .get(key)
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(fallback)
 }
 
-fn cycle(values: &mut BTreeMap<String, String>, key: &str, choices: &[&str], direction: i32, fallback: &str) {
+fn cycle(
+    values: &mut BTreeMap<String, String>,
+    key: &str,
+    choices: &[&str],
+    direction: i32,
+    fallback: &str,
+) {
     let current = value(values, key, fallback);
-    let index = choices.iter().position(|choice| *choice == current).unwrap_or(0) as i32;
+    let index = choices
+        .iter()
+        .position(|choice| *choice == current)
+        .unwrap_or(0) as i32;
     let next = (index + direction).rem_euclid(choices.len() as i32) as usize;
     values.insert(key.to_owned(), choices[next].to_owned());
 }
 
 fn save_values(path: &PathBuf, values: &BTreeMap<String, String>) -> io::Result<()> {
-    let parent = path.parent().ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "settings path has no parent"))?;
+    let parent = path.parent().ok_or_else(|| {
+        io::Error::new(io::ErrorKind::InvalidInput, "settings path has no parent")
+    })?;
     fs::create_dir_all(parent)?;
     let temporary = path.with_extension("conf.tmp");
-    let contents = values.iter().map(|(key, value)| format!("{key}={value}\n")).collect::<String>();
+    let contents = values
+        .iter()
+        .map(|(key, value)| format!("{key}={value}\n"))
+        .collect::<String>();
     fs::write(&temporary, contents)?;
     fs::rename(temporary, path)
 }
@@ -111,40 +128,100 @@ fn save_values(path: &PathBuf, values: &BTreeMap<String, String>) -> io::Result<
 fn draw(values: &BTreeMap<String, String>, selected: usize, status: &str) -> io::Result<()> {
     let mut out = io::stdout();
     write!(out, "\x1b[?1049h\x1b[?25l\x1b[H\x1b[2J")?;
-    writeln!(out, "\x1b[38;2;151;190;255m┌─ TERMINAL / SETTINGS ─────────────────────────────────────────────────────┐\x1b[0m")?;
-    writeln!(out, "│  SYSTEM CONFIGURATION                                                     │")?;
-    writeln!(out, "│  Change values with ← → · Toggle widgets with Space · Save with S · Q quit │")?;
-    writeln!(out, "├───────────────────────────────────────────────────────────────────────────┤")?;
+    writeln!(
+        out,
+        "\x1b[38;2;151;190;255m┌─ TERMINAL / SETTINGS ─────────────────────────────────────────────────────┐\x1b[0m"
+    )?;
+    writeln!(
+        out,
+        "│  SYSTEM CONFIGURATION                                                     │"
+    )?;
+    writeln!(
+        out,
+        "│  Change values with ← → · Toggle widgets with Space · Save with S · Q quit │"
+    )?;
+    writeln!(
+        out,
+        "├───────────────────────────────────────────────────────────────────────────┤"
+    )?;
 
     let rows = 8 + WIDGETS.len();
     for index in 0..rows {
-        let marker = if selected == index { "\x1b[38;2;166;214;170m›\x1b[0m" } else { " " };
+        let marker = if selected == index {
+            "\x1b[38;2;166;214;170m›\x1b[0m"
+        } else {
+            " "
+        };
         let line = match index {
-            0 => format!("Workspace count       [{}]", number(values, "workspace_count", 4).clamp(2, 8)),
-            1 => format!("Dashboard grid        [{} columns]", number(values, "dashboard_columns", 4).clamp(1, 5)),
-            2 => format!("Font family           [{}]", value(values, "dashboard_font", "mono")),
-            3 => format!("Font size             [{} px]", value(values, "dashboard_font_size", "13")),
-            4 => format!("Accent color           [#{}]", value(values, "dashboard_accent", "97beff")),
-            5 => format!("Text color             [#{}]", value(values, "dashboard_text", "e7ecf5")),
-            6 => format!("Panel color            [#{}]", value(values, "dashboard_panel", "191f2a")),
-            7 => format!("Border color           [#{}]", value(values, "dashboard_border", "2f3949")),
+            0 => format!(
+                "Workspace count       [{}]",
+                number(values, "workspace_count", 4).clamp(2, 8)
+            ),
+            1 => format!(
+                "Dashboard grid        [{} columns]",
+                number(values, "dashboard_columns", 4).clamp(1, 5)
+            ),
+            2 => format!(
+                "Font family           [{}]",
+                value(values, "dashboard_font", "mono")
+            ),
+            3 => format!(
+                "Font size             [{} px]",
+                value(values, "dashboard_font_size", "13")
+            ),
+            4 => format!(
+                "Accent color           [#{}]",
+                value(values, "dashboard_accent", "97beff")
+            ),
+            5 => format!(
+                "Text color             [#{}]",
+                value(values, "dashboard_text", "e7ecf5")
+            ),
+            6 => format!(
+                "Panel color            [#{}]",
+                value(values, "dashboard_panel", "191f2a")
+            ),
+            7 => format!(
+                "Border color           [#{}]",
+                value(values, "dashboard_border", "2f3949")
+            ),
             widget_index => {
                 let (label, key) = WIDGETS[widget_index - 8];
-                let enabled = value(values, key, if key == "dashboard_calendar" { "false" } else { "true" }) == "true";
+                let enabled = value(
+                    values,
+                    key,
+                    if key == "dashboard_calendar" {
+                        "false"
+                    } else {
+                        "true"
+                    },
+                ) == "true";
                 format!("{label:<22} [{}]", if enabled { "ON " } else { "OFF" })
             }
         };
         if selected == index {
-            writeln!(out, "│ {marker} \x1b[1;38;2;231;236;245m{line:<69}\x1b[0m │")?;
+            writeln!(
+                out,
+                "│ {marker} \x1b[1;38;2;231;236;245m{line:<69}\x1b[0m │"
+            )?;
         } else {
             writeln!(out, "│ {marker} {line:<69} │")?;
         }
     }
 
-    writeln!(out, "├───────────────────────────────────────────────────────────────────────────┤")?;
+    writeln!(
+        out,
+        "├───────────────────────────────────────────────────────────────────────────┤"
+    )?;
     writeln!(out, "│  {status:<73}│")?;
-    writeln!(out, "│  Tip: use ← → on color rows to cycle palettes; changes are saved to disk. │")?;
-    writeln!(out, "└───────────────────────────────────────────────────────────────────────────┘")?;
+    writeln!(
+        out,
+        "│  Tip: use ← → on color rows to cycle palettes; changes are saved to disk. │"
+    )?;
+    writeln!(
+        out,
+        "└───────────────────────────────────────────────────────────────────────────┘"
+    )?;
     out.flush()
 }
 
@@ -189,11 +266,25 @@ fn adjust(values: &mut BTreeMap<String, String>, selected: usize, direction: i32
         }
         2 => {
             let current = value(values, "dashboard_font", "mono");
-            values.insert("dashboard_font".into(), if current == "mono" { "proportional" } else { "mono" }.into());
+            values.insert(
+                "dashboard_font".into(),
+                if current == "mono" {
+                    "proportional"
+                } else {
+                    "mono"
+                }
+                .into(),
+            );
         }
         3 => {
-            let current = values.get("dashboard_font_size").and_then(|v| v.parse::<i32>().ok()).unwrap_or(13);
-            values.insert("dashboard_font_size".into(), (current + direction).clamp(10, 22).to_string());
+            let current = values
+                .get("dashboard_font_size")
+                .and_then(|v| v.parse::<i32>().ok())
+                .unwrap_or(13);
+            values.insert(
+                "dashboard_font_size".into(),
+                (current + direction).clamp(10, 22).to_string(),
+            );
         }
         4 => cycle(values, "dashboard_accent", &ACCENTS, direction, "97beff"),
         5 => cycle(values, "dashboard_text", &TEXT_COLORS, direction, "e7ecf5"),
@@ -201,7 +292,15 @@ fn adjust(values: &mut BTreeMap<String, String>, selected: usize, direction: i32
         7 => cycle(values, "dashboard_border", &BORDERS, direction, "2f3949"),
         widget_index => {
             let key = WIDGETS[widget_index - 8].1;
-            let enabled = value(values, key, if key == "dashboard_calendar" { "false" } else { "true" }) == "true";
+            let enabled = value(
+                values,
+                key,
+                if key == "dashboard_calendar" {
+                    "false"
+                } else {
+                    "true"
+                },
+            ) == "true";
             values.insert(key.into(), (!enabled).to_string());
         }
     }
