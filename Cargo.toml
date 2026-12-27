@@ -21,6 +21,10 @@ path = "src/shell/main.rs"
 name = "terminal-desktop"
 path = "src/desktop_main.rs"
 
+[[bin]]
+name = "terminal-settings"
+path = "src/settings_main.rs"
+
 [dependencies]
 vte = "0.15"
 portable-pty = "0.9"
