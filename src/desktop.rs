@@ -445,7 +445,7 @@ impl DesktopSettings {
                 "dashboard_text" => settings.style.text = DashboardStyle::parse_rgb(value, settings.style.text),
                 "dashboard_panel" => settings.style.panel = DashboardStyle::parse_rgb(value, settings.style.panel),
                 "dashboard_border" => settings.style.border = DashboardStyle::parse_rgb(value, settings.style.border),
-                "scratchpad" => settings.scratchpad = value.replace("\\n", "\n").replace("\\\\", "\\"),
+                "scratchpad" => settings.scratchpad = value.replace("\\\\", "\0").replace("\\n", "\n").replace("\0", "\\"),
                 key if key.starts_with("dashboard_") => {
                     if let Some(widget) = DashboardWidget::parse(&key["dashboard_".len()..]) {
                         *settings.dashboard.visible_mut(widget) = value.trim() == "true";
@@ -1846,7 +1846,9 @@ impl TerminalDesktop {
                     }
                 }
             });
-        if context.scratchpad_changed {
+        let scratchpad_changed = context.scratchpad_changed;
+        drop(context);
+        if scratchpad_changed {
             self.save_settings();
         }
     }
