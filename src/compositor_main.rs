@@ -1585,6 +1585,7 @@ fn main() -> Result<(), Box<dyn Error>> {
 
         let size = backend.window_size();
         let damage = Rectangle::from_size(size);
+        let rendered_locked = state.session_locked && !state.lock_surfaces.is_empty();
         {
             let (renderer, mut framebuffer) = backend.bind()?;
             let elements = if state.session_locked {
@@ -1676,8 +1677,10 @@ fn main() -> Result<(), Box<dyn Error>> {
         }
 
         backend.submit(Some(&[damage]))?;
-        if let Some(confirmation) = state.pending_lock_confirmation.take() {
-            confirmation.lock();
+        if rendered_locked {
+            if let Some(confirmation) = state.pending_lock_confirmation.take() {
+                confirmation.lock();
+            }
         }
     }
 
