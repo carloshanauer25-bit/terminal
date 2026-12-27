@@ -2011,6 +2011,14 @@ fn handle_window_command(
             toplevel.send_configure();
             Ok(serde_json::json!({ "id": id, "width": width, "height": height }))
         }
+        "arrange" => {
+            let layout = request
+                .get("layout")
+                .and_then(serde_json::Value::as_str)
+                .unwrap_or("horizontal");
+            let arranged = state.arrange_workspace(layout)?;
+            Ok(serde_json::json!({ "layout": layout, "arranged": arranged }))
+        }
         "workspace" => {
             let workspace = request
                 .get("workspace")
