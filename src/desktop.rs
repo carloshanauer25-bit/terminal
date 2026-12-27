@@ -1091,7 +1091,9 @@ impl TerminalDesktop {
             .window_manager
             .windows()
             .iter()
-            .filter(|window| window.workspace == self.active_workspace && !window.minimized)
+            .filter(|window| {
+                window.workspace == self.active_workspace && !window.minimized
+            })
             .count();
         let compositor_windows = self.window_backend.windows();
         let compositor_status = if self.window_backend.available() {
@@ -1107,7 +1109,12 @@ impl TerminalDesktop {
                 .stroke(egui::Stroke::new(1.0, BORDER))
                 .inner_margin(egui::Margin::same(12))
                 .show(&mut columns[0], |ui| {
-                    ui.label(RichText::new("┌─ WORKSPACE").monospace().strong().color(ACCENT));
+                    ui.label(
+                        RichText::new("┌─ WORKSPACE")
+                            .monospace()
+                            .strong()
+                            .color(ACCENT),
+                    );
                     ui.add_space(8.0);
                     for workspace in 1..=self.workspace_count {
                         let name = match workspace {
@@ -1116,16 +1123,34 @@ impl TerminalDesktop {
                             3 => "CODE",
                             _ => "MISC",
                         };
-                        let marker = if workspace == self.active_workspace { "▶" } else { " " };
+                        let marker = if workspace == self.active_workspace {
+                            "▶"
+                        } else {
+                            " "
+                        };
                         ui.label(
                             RichText::new(format!("{marker}  {workspace:02}  {name}"))
                                 .monospace()
-                                .color(if workspace == self.active_workspace { TEXT } else { MUTED }),
+                                .color(if workspace == self.active_workspace {
+                                    TEXT
+                                } else {
+                                    MUTED
+                                }),
                         );
                     }
                     ui.add_space(8.0);
-                    ui.label(RichText::new("CTRL+ALT+← / →").monospace().size(10.0).color(MUTED));
-                    ui.label(RichText::new("switch workspace").monospace().size(10.0).color(MUTED));
+                    ui.label(
+                        RichText::new("CTRL+ALT+← / →")
+                            .monospace()
+                            .size(10.0)
+                            .color(MUTED),
+                    );
+                    ui.label(
+                        RichText::new("switch workspace")
+                            .monospace()
+                            .size(10.0)
+                            .color(MUTED),
+                    );
                 });
 
             egui::Frame::new()
@@ -1133,13 +1158,30 @@ impl TerminalDesktop {
                 .stroke(egui::Stroke::new(1.0, BORDER))
                 .inner_margin(egui::Margin::same(12))
                 .show(&mut columns[1], |ui| {
-                    ui.label(RichText::new("┌─ WINDOWS").monospace().strong().color(ACCENT));
+                    ui.label(
+                        RichText::new("┌─ WINDOWS")
+                            .monospace()
+                            .strong()
+                            .color(ACCENT),
+                    );
                     ui.add_space(8.0);
-                    ui.label(RichText::new(format!("INTERNAL  {:02}", local_windows)).monospace().color(TEXT));
-                    ui.label(RichText::new(format!("COMPOSITOR {:02}", compositor_windows.len())).monospace().color(TEXT));
+                    ui.label(
+                        RichText::new(format!("INTERNAL  {:02}", local_windows))
+                            .monospace()
+                            .color(TEXT),
+                    );
+                    ui.label(
+                        RichText::new(format!("COMPOSITOR {:02}", compositor_windows.len()))
+                            .monospace()
+                            .color(TEXT),
+                    );
                     ui.add_space(8.0);
                     for window in compositor_windows.iter().take(3) {
-                        let title = if window.title.is_empty() { &window.app_id } else { &window.title };
+                        let title = if window.title.is_empty() {
+                            &window.app_id
+                        } else {
+                            &window.title
+                        };
                         ui.label(
                             RichText::new(format!("· {}", title))
                                 .monospace()
@@ -1148,7 +1190,12 @@ impl TerminalDesktop {
                         );
                     }
                     if compositor_windows.is_empty() && local_windows == 0 {
-                        ui.label(RichText::new("No application windows").monospace().size(10.0).color(MUTED));
+                        ui.label(
+                            RichText::new("No application windows")
+                                .monospace()
+                                .size(10.0)
+                                .color(MUTED),
+                        );
                     }
                 });
 
@@ -1157,21 +1204,49 @@ impl TerminalDesktop {
                 .stroke(egui::Stroke::new(1.0, BORDER))
                 .inner_margin(egui::Margin::same(12))
                 .show(&mut columns[2], |ui| {
-                    ui.label(RichText::new("┌─ SYSTEM").monospace().strong().color(ACCENT));
+                    ui.label(
+                        RichText::new("┌─ SYSTEM")
+                            .monospace()
+                            .strong()
+                            .color(ACCENT),
+                    );
                     ui.add_space(8.0);
                     ui.horizontal(|ui| {
-                        ui.label(RichText::new("COMPOSITOR").monospace().size(10.0).color(MUTED));
+                        ui.label(
+                            RichText::new("COMPOSITOR")
+                                .monospace()
+                                .size(10.0)
+                                .color(MUTED),
+                        );
                         ui.label(
                             RichText::new(compositor_status)
                                 .monospace()
                                 .size(10.0)
-                                .color(if self.window_backend.available() { GREEN } else { MUTED }),
+                                .color(if self.window_backend.available() {
+                                    GREEN
+                                } else {
+                                    MUTED
+                                }),
                         );
                     });
-                    ui.label(RichText::new(format!("APPLICATIONS  {:03}", installed_apps)).monospace().color(TEXT));
+                    ui.label(
+                        RichText::new(format!("APPLICATIONS  {:03}", installed_apps))
+                            .monospace()
+                            .color(TEXT),
+                    );
                     ui.add_space(8.0);
-                    ui.label(RichText::new("CTRL+SPACE  launch").monospace().size(10.0).color(MUTED));
-                    ui.label(RichText::new("ESC          dismiss").monospace().size(10.0).color(MUTED));
+                    ui.label(
+                        RichText::new("CTRL+SPACE  launch")
+                            .monospace()
+                            .size(10.0)
+                            .color(MUTED),
+                    );
+                    ui.label(
+                        RichText::new("ESC          dismiss")
+                            .monospace()
+                            .size(10.0)
+                            .color(MUTED),
+                    );
                 });
         });
     }
