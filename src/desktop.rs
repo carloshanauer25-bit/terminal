@@ -1008,6 +1008,7 @@ pub struct TerminalDesktop {
     scratchpad: String,
     focus_started: Option<std::time::Instant>,
     settings_path: PathBuf,
+    settings_modified: Option<std::time::SystemTime>,
     terminal_sessions: HashMap<u64, TerminalPane>,
     terminal_errors: HashMap<u64, String>,
     terminal_app_windows: HashMap<String, u64>,
@@ -1033,6 +1034,7 @@ impl TerminalDesktop {
 
         let settings_path = DesktopSettings::path();
         let settings = DesktopSettings::load(&settings_path);
+        let settings_modified = fs::metadata(&settings_path).and_then(|metadata| metadata.modified()).ok();
 
         Self {
             page: Page::Home,
@@ -1047,6 +1049,7 @@ impl TerminalDesktop {
             scratchpad: settings.scratchpad,
             focus_started: None,
             settings_path,
+            settings_modified,
             terminal_sessions: HashMap::new(),
             terminal_errors: HashMap::new(),
             terminal_app_windows: HashMap::new(),
@@ -1066,9 +1069,37 @@ impl TerminalDesktop {
             style: self.dashboard_style,
             scratchpad: self.scratchpad.clone(),
         };
-        if let Err(error) = settings.save(&self.settings_path) {
-            self.discovery_errors
-                .push(format!("Could not save desktop settings: {error}"));
+        match settings.save(&self.settings_path) {
+            Ok(()) => {
+                self.settings_modified = fs::metadata(&self.settings_path)
+                    .and_then(|metadata| metadata.modified())
+                    .ok();
+            }
+            Err(error) => self
+                .discovery_errors
+                .push(format!("Could not save desktop settings: {error}")),
+        }
+    }
+
+    fn reload_external_settings(&mut self) {
+        let modified = fs::metadata(&self.settings_path)
+            .and_then(|metadata| metadata.modified())
+            .ok();
+        if modified.is_none() || modified == self.settings_modified {
+            return;
+        }
+        let settings = DesktopSettings::load(&self.settings_path);
+        self.workspace_count = settings.workspace_count;
+        self.active_workspace = settings.active_workspace;
+        self.dashboard = settings.dashboard;
+        self.dashboard_style = settings.style;
+        self.scratchpad = settings.scratchpad;
+        self.settings_modified = modified;
+        if self.window_backend.available() {
+            if let Err(error) = self.window_backend.set_workspace(self.active_workspace) {
+                self.discovery_errors.push(error);
+            }
+            self.window_backend.refresh_now();
         }
     }
 
@@ -1917,15 +1948,8 @@ impl TerminalDesktop {
     }
 
     fn settings_page(&mut self, ui: &mut egui::Ui) {
-        let previous_settings = DesktopSettings {
-            workspace_count: self.workspace_count,
-            active_workspace: self.active_workspace,
-            dashboard: self.dashboard,
-            style: self.dashboard_style,
-            scratchpad: self.scratchpad.clone(),
-        };
         ui.label(
-            RichText::new("Configure the current desktop prototype.")
+            RichText::new("Settings live in a native terminal interface.")
                 .size(14.0)
                 .color(MUTED),
         );
@@ -1933,141 +1957,55 @@ impl TerminalDesktop {
         egui::Frame::new()
             .fill(SURFACE)
             .stroke(egui::Stroke::new(1.0, BORDER))
-            .corner_radius(egui::CornerRadius::same(14))
-            .inner_margin(egui::Margin::same(18))
+            .inner_margin(egui::Margin::same(20))
             .show(ui, |ui| {
                 ui.label(
-                    RichText::new("Workspace behavior")
+                    RichText::new("┌─ TERMINAL / SETTINGS")
+                        .monospace()
                         .size(17.0)
-                        .strong()
+                        .color(ACCENT),
+                );
+                ui.add_space(10.0);
+                ui.label(
+                    RichText::new("A keyboard-first settings app running inside its own terminal session.")
+                        .monospace()
                         .color(TEXT),
                 );
+                ui.add_space(14.0);
+                ui.label(RichText::new("↑ / ↓   Select a setting").monospace().color(MUTED));
+                ui.label(RichText::new("← / →   Change its value").monospace().color(MUTED));
+                ui.label(RichText::new("Space   Toggle widgets").monospace().color(MUTED));
+                ui.label(RichText::new("S       Save    ·    Q   Save and quit").monospace().color(MUTED));
+                ui.add_space(18.0);
+                if ui.button("▶  Open terminal settings").clicked() {
+                    self.open_settings_tui();
+                }
                 ui.add_space(8.0);
-                ui.horizontal(|ui| {
-                    ui.label(RichText::new("Number of workspaces").color(MUTED));
-                    ui.add(egui::Slider::new(&mut self.workspace_count, 2..=8).show_value(true));
-                });
-                self.active_workspace = self.active_workspace.min(self.workspace_count);
-                ui.add_space(18.0);
                 ui.label(
-                    RichText::new("Dashboard widgets")
-                        .size(17.0)
-                        .strong()
-                        .color(TEXT),
-                );
-                ui.label(
-                    RichText::new(
-                        "Choose which terminal-style panels appear on the desktop background.",
-                    )
-                    .size(12.0)
-                    .color(MUTED),
-                );
-                ui.add_space(8.0);
-                ui.horizontal(|ui| {
-                    ui.label(RichText::new("Grid columns").color(MUTED));
-                    ui.add(egui::Slider::new(&mut self.dashboard.columns, 1..=5));
-                });
-                let mut reordered = None;
-                for index in 0..self.dashboard.order.len() {
-                    let widget = self.dashboard.order[index];
-                    ui.horizontal(|ui| {
-                        ui.checkbox(self.dashboard.visible_mut(widget), widget.label());
-                        if ui.small_button("↑").clicked() && index > 0 {
-                            reordered = Some((index, index - 1));
-                        }
-                        if ui.small_button("↓").clicked() && index + 1 < self.dashboard.order.len() {
-                            reordered = Some((index, index + 1));
-                        }
-                    });
-                }
-                if let Some((from, to)) = reordered {
-                    self.dashboard.order.swap(from, to);
-                }
-                ui.label(
-                    RichText::new("Toggle widgets, choose a grid width, and reorder panels. Changes save automatically.")
-                        .size(10.0)
-                        .color(MUTED),
-                );
-                ui.add_space(18.0);
-                ui.label(
-                    RichText::new("Dashboard appearance")
-                        .size(17.0)
-                        .strong()
-                        .color(TEXT),
-                );
-                ui.label(RichText::new("Choose the dashboard typography and palette.").size(12.0).color(MUTED));
-                ui.horizontal(|ui| {
-                    ui.label(RichText::new("Font family").color(MUTED));
-                    egui::ComboBox::from_id_salt("dashboard-font-family")
-                        .selected_text(match self.dashboard_style.font {
-                            DashboardFont::Monospace => "Monospace",
-                            DashboardFont::Proportional => "Proportional",
-                        })
-                        .show_ui(ui, |ui| {
-                            ui.selectable_value(&mut self.dashboard_style.font, DashboardFont::Monospace, "Monospace");
-                            ui.selectable_value(&mut self.dashboard_style.font, DashboardFont::Proportional, "Proportional");
-                        });
-                });
-                ui.horizontal(|ui| {
-                    ui.label(RichText::new("Text size").color(MUTED));
-                    ui.add(egui::Slider::new(&mut self.dashboard_style.font_size, 10.0..=22.0).suffix(" px"));
-                });
-                for (label, value) in [
-                    ("Accent", &mut self.dashboard_style.accent),
-                    ("Text", &mut self.dashboard_style.text),
-                    ("Panel", &mut self.dashboard_style.panel),
-                    ("Border", &mut self.dashboard_style.border),
-                ] {
-                    ui.horizontal(|ui| {
-                        ui.label(RichText::new(label).color(MUTED));
-                        let mut color = DashboardStyle::color(*value);
-                        if ui.color_edit_button_srgba(&mut color).changed() {
-                            *value = [color.r(), color.g(), color.b()];
-                        }
-                    });
-                }
-                if ui.button("Reset dashboard appearance").clicked() {
-                    self.dashboard_style = DashboardStyle::default();
-                }
-                ui.add_space(18.0);
-                ui.label(
-                    RichText::new("Keyboard shortcuts")
-                        .size(17.0)
-                        .strong()
-                        .color(TEXT),
-                );
-                for (shortcut, action) in [
-                    ("Ctrl + Space", "Open application launcher"),
-                    ("↑ / ↓, Enter", "Navigate and launch in the app launcher"),
-                    ("Ctrl + Alt + ← / →", "Switch workspace"),
-                    ("Esc", "Close launcher"),
-                ] {
-                    ui.horizontal(|ui| {
-                        ui.label(RichText::new(shortcut).monospace().color(ACCENT));
-                        ui.label(RichText::new(action).color(MUTED));
-                    });
-                }
-                ui.add_space(18.0);
-                ui.label(
-                    RichText::new("Development session")
-                        .size(17.0)
-                        .strong()
-                        .color(TEXT),
-                );
-                ui.label(
-                    RichText::new("Terminal Desktop runs as a regular application. It does not change your login session, install a compositor, or configure autostart. Host window integration is temporary development scaffolding; the final environment will own its lightweight window manager.")
+                    RichText::new("Changes are written to the same settings.conf used by the desktop. The dashboard reloads external edits automatically.")
+                        .size(11.0)
                         .color(MUTED),
                 );
             });
-        let current_settings = DesktopSettings {
-            workspace_count: self.workspace_count,
-            active_workspace: self.active_workspace,
-            dashboard: self.dashboard,
-            style: self.dashboard_style,
-            scratchpad: self.scratchpad.clone(),
-        };
-        if current_settings != previous_settings {
-            self.save_settings();
+    }
+
+    fn open_settings_tui(&mut self) {
+        let executable = std::env::current_exe()
+            .ok()
+            .and_then(|path| path.parent().map(|directory| directory.join("terminal-settings")))
+            .filter(|path| path.is_file())
+            .map(|path| path.to_string_lossy().into_owned())
+            .unwrap_or_else(|| "terminal-settings".to_owned());
+        let window_id = self
+            .window_manager
+            .open_on_workspace(DesktopApp::Terminal, self.active_workspace);
+        match TerminalPane::new_command(&executable, &[]) {
+            Ok(pane) => {
+                self.terminal_sessions.insert(window_id, pane);
+            }
+            Err(error) => {
+                self.terminal_errors.insert(window_id, error.to_string());
+            }
         }
     }
 
@@ -2377,6 +2315,7 @@ impl TerminalDesktop {
 
 impl eframe::App for TerminalDesktop {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        self.reload_external_settings();
         let ctx = ui.ctx().clone();
         let (previous_workspace, next_workspace) = ctx.input(|input| {
             (
