@@ -31,6 +31,8 @@ enum Key {
     Space,
     Save,
     Reset,
+    MoveUp,
+    MoveDown,
     Quit,
     Other,
 }
@@ -88,6 +90,25 @@ fn value<'a>(values: &'a BTreeMap<String, String>, key: &str, fallback: &'a str)
     values.get(key).map(String::as_str).unwrap_or(fallback)
 }
 
+fn widget_order(values: &BTreeMap<String, String>) -> Vec<&'static str> {
+    let mut order = Vec::with_capacity(WIDGETS.len());
+    if let Some(saved) = values.get("dashboard_order") {
+        for key in saved.split(',') {
+            if WIDGETS.iter().any(|(_, candidate)| *candidate == key) && !order.contains(&key) {
+                if let Some((_, known_key)) = WIDGETS.iter().find(|(_, candidate)| *candidate == key) {
+                    order.push(*known_key);
+                }
+            }
+        }
+    }
+    for (_, key) in WIDGETS {
+        if !order.contains(&key) {
+            order.push(key);
+        }
+    }
+    order
+}
+
 fn number(values: &BTreeMap<String, String>, key: &str, fallback: usize) -> usize {
     values
         .get(key)
@@ -138,13 +159,14 @@ fn draw(values: &BTreeMap<String, String>, selected: usize, status: &str) -> io:
     )?;
     writeln!(
         out,
-        "│  Change values with ← → · Toggle widgets with Space · Save with S · Q quit │"
+        "│  ← → change · Space toggle · [ ] reorder widgets · S save · Q quit          │"
     )?;
     writeln!(
         out,
         "├───────────────────────────────────────────────────────────────────────────┤"
     )?;
 
+    let order = widget_order(values);
     let rows = 8 + WIDGETS.len();
     for index in 0..rows {
         let marker = if selected == index {
@@ -186,7 +208,12 @@ fn draw(values: &BTreeMap<String, String>, selected: usize, status: &str) -> io:
                 value(values, "dashboard_border", "2f3949")
             ),
             widget_index => {
-                let (label, key) = WIDGETS[widget_index - 8];
+                let key = order[widget_index - 8];
+                let label = WIDGETS
+                    .iter()
+                    .find(|(_, candidate)| *candidate == key)
+                    .map(|(label, _)| *label)
+                    .unwrap_or(key);
                 let enabled = value(
                     values,
                     key,
@@ -216,7 +243,7 @@ fn draw(values: &BTreeMap<String, String>, selected: usize, status: &str) -> io:
     writeln!(out, "│  {status:<73}│")?;
     writeln!(
         out,
-        "│  Tip: use ← → on color rows to cycle palettes; changes are saved to disk. │"
+        "│  Tip: use ← → on color rows to cycle palettes. [ / ] moves selected widgets.│"
     )?;
     writeln!(
         out,
@@ -234,6 +261,8 @@ fn read_key() -> io::Result<Key> {
         b' ' => Key::Space,
         b's' | b'S' => Key::Save,
         b'r' | b'R' => Key::Reset,
+        b'[' => Key::MoveUp,
+        b']' => Key::MoveDown,
         b'q' | b'Q' => Key::Quit,
         0x1b => {
             let mut sequence = [0_u8; 2];
@@ -291,7 +320,7 @@ fn adjust(values: &mut BTreeMap<String, String>, selected: usize, direction: i32
         6 => cycle(values, "dashboard_panel", &PANELS, direction, "191f2a"),
         7 => cycle(values, "dashboard_border", &BORDERS, direction, "2f3949"),
         widget_index => {
-            let key = WIDGETS[widget_index - 8].1;
+            let key = widget_order(values)[widget_index - 8];
             let enabled = value(
                 values,
                 key,
@@ -304,6 +333,20 @@ fn adjust(values: &mut BTreeMap<String, String>, selected: usize, direction: i32
             values.insert(key.into(), (!enabled).to_string());
         }
     }
+}
+
+fn reorder_widget(values: &mut BTreeMap<String, String>, selected: usize, direction: i32) {
+    if selected < 8 {
+        return;
+    }
+    let mut order = widget_order(values);
+    let index = selected - 8;
+    let next = index as i32 + direction;
+    if next < 0 || next >= order.len() as i32 {
+        return;
+    }
+    order.swap(index, next as usize);
+    values.insert("dashboard_order".into(), order.join(","));
 }
 
 fn run() -> io::Result<()> {
@@ -329,6 +372,14 @@ fn run() -> io::Result<()> {
                 Ok(()) => status = "Saved · dashboard settings updated on disk".into(),
                 Err(error) => status = format!("Save failed: {error}"),
             },
+            Key::MoveUp => {
+                reorder_widget(&mut values, selected, -1);
+                status = "Widget moved up · press S to save".into();
+            }
+            Key::MoveDown => {
+                reorder_widget(&mut values, selected, 1);
+                status = "Widget moved down · press S to save".into();
+            }
             Key::Reset => {
                 values.insert("dashboard_font".into(), "mono".into());
                 values.insert("dashboard_font_size".into(), "13".into());
