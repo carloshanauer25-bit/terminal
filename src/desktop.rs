@@ -1034,7 +1034,9 @@ impl TerminalDesktop {
 
         let settings_path = DesktopSettings::path();
         let settings = DesktopSettings::load(&settings_path);
-        let settings_modified = fs::metadata(&settings_path).and_then(|metadata| metadata.modified()).ok();
+        let settings_modified = fs::metadata(&settings_path)
+            .and_then(|metadata| metadata.modified())
+            .ok();
 
         Self {
             page: Page::Home,
@@ -1992,7 +1994,10 @@ impl TerminalDesktop {
     fn open_settings_tui(&mut self) {
         let executable = std::env::current_exe()
             .ok()
-            .and_then(|path| path.parent().map(|directory| directory.join("terminal-settings")))
+            .and_then(|path| {
+                path.parent()
+                    .map(|directory| directory.join("terminal-settings"))
+            })
             .filter(|path| path.is_file())
             .map(|path| path.to_string_lossy().into_owned())
             .unwrap_or_else(|| "terminal-settings".to_owned());
