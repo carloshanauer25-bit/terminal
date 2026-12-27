@@ -118,6 +118,7 @@ struct Compositor {
     space: Space<Window>,
     windows: std::collections::HashMap<u64, ManagedWindow>,
     active_workspace: u32,
+    workspace_layouts: std::collections::HashMap<u32, String>,
     focused_window: Option<u64>,
     next_window_id: u64,
     pointer_location: Point<f64, Logical>,
@@ -290,6 +291,15 @@ impl Compositor {
             .map(|toplevel| toplevel.wl_surface().clone());
         if let Some(keyboard) = self.seat.get_keyboard() {
             keyboard.set_focus(self, focused_surface, SERIAL_COUNTER.next_serial());
+        }
+    }
+
+    fn reflow_active_workspace(&mut self) {
+        let layout = self.workspace_layouts.get(&self.active_workspace).cloned();
+        if let Some(layout) = layout {
+            if let Err(error) = self.arrange_workspace(&layout) {
+                eprintln!("Terminal: automatic {layout} layout failed: {error}");
+            }
         }
     }
 
@@ -821,6 +831,7 @@ impl Compositor {
             },
         );
         self.focused_window = Some(id);
+        self.reflow_active_workspace();
     }
 
     fn remove_x11_window(&mut self, surface: &X11Surface) {
@@ -838,6 +849,7 @@ impl Compositor {
             if self.focused_window == Some(id) {
                 self.focused_window = self.topmost_window_id();
             }
+            self.reflow_active_workspace();
         }
     }
 }
@@ -882,6 +894,7 @@ impl XdgShellHandler for Compositor {
             },
         );
         self.focused_window = Some(id);
+        self.reflow_active_workspace();
         if !self
             .windows
             .get(&id)
@@ -926,6 +939,7 @@ impl XdgShellHandler for Compositor {
                     keyboard.set_focus(self, surface, SERIAL_COUNTER.next_serial());
                 }
             }
+            self.reflow_active_workspace();
         }
     }
 
@@ -1375,6 +1389,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         space: Space::default(),
         windows: std::collections::HashMap::new(),
         active_workspace: 1,
+        workspace_layouts: std::collections::HashMap::new(),
         focused_window: None,
         next_window_id: 1,
         pointer_location: (0.0, 0.0).into(),
@@ -1517,6 +1532,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                     state.idle_lock_started = false;
                 }
                 let state_value = event.state();
+                let mut shortcut: Option<(String, Option<u32>)> = None;
                 let lock_requested = keyboard.input::<(), _>(
                     &mut state,
                     event.key_code(),
@@ -1524,21 +1540,69 @@ fn main() -> Result<(), Box<dyn Error>> {
                     0.into(),
                     event.time() as u32,
                     |_, modifiers, key| {
-                        if modifiers.logo
-                            && key.modified_sym() == keysyms::KEY_l.into()
-                            && state_value == KeyState::Pressed
-                        {
+                        if state_value != KeyState::Pressed || !modifiers.logo {
+                            return FilterResult::Forward;
+                        }
+                        let symbol = key.modified_sym();
+                        let workspace = match symbol {
+                            value if value == keysyms::KEY_1.into() => Some(1),
+                            value if value == keysyms::KEY_2.into() => Some(2),
+                            value if value == keysyms::KEY_3.into() => Some(3),
+                            value if value == keysyms::KEY_4.into() => Some(4),
+                            value if value == keysyms::KEY_5.into() => Some(5),
+                            value if value == keysyms::KEY_6.into() => Some(6),
+                            value if value == keysyms::KEY_7.into() => Some(7),
+                            value if value == keysyms::KEY_8.into() => Some(8),
+                            _ => None,
+                        };
+                        let command = if symbol == keysyms::KEY_l.into() {
+                            Some(("lock".to_owned(), None))
+                        } else if symbol == keysyms::KEY_q.into() {
+                            Some(("close".to_owned(), None))
+                        } else if symbol == keysyms::KEY_f.into() {
+                            Some(("fullscreen".to_owned(), None))
+                        } else if symbol == keysyms::KEY_m.into() {
+                            Some(("minimize".to_owned(), None))
+                        } else if symbol == keysyms::KEY_t.into() {
+                            Some(("toggle_layout".to_owned(), None))
+                        } else if let Some(workspace) = workspace {
+                            Some((
+                                if modifiers.alt { "move_workspace" } else { "workspace" }.to_owned(),
+                                Some(workspace),
+                            ))
+                        } else {
+                            None
+                        };
+                        if let Some(command) = command {
+                            shortcut = Some(command);
                             FilterResult::Intercept(())
                         } else {
                             FilterResult::Forward
                         }
                     },
                 );
-                if lock_requested.is_some() && !state.session_locked {
-                    match spawn_lock_client(&socket_name) {
-                        Ok(child) => children.push(child),
-                        Err(error) => {
-                            eprintln!("Terminal: Super+L could not start swaylock: {error}")
+                if lock_requested.is_some() {
+                    if let Some((command, workspace)) = shortcut {
+                        if command == "lock" {
+                            if !state.session_locked {
+                                match spawn_lock_client(&socket_name) {
+                                    Ok(child) => children.push(child),
+                                    Err(error) => eprintln!("Terminal: Super+L could not start swaylock: {error}"),
+                                }
+                            }
+                        } else {
+                            let id = state.focused_window;
+                            let request = match command.as_str() {
+                                "workspace" => serde_json::json!({ "workspace": workspace.unwrap() }),
+                                "move_workspace" => serde_json::json!({ "id": id, "workspace": workspace.unwrap() }),
+                                "toggle_layout" => serde_json::json!({}),
+                                _ => serde_json::json!({ "id": id }),
+                            };
+                            if (command == "workspace" || command == "toggle_layout" || id.is_some()) {
+                                if let Err(error) = handle_window_command(&command, &request, &mut state, &keyboard) {
+                                    eprintln!("Terminal: shortcut {command} failed: {error}");
+                                }
+                            }
                         }
                     }
                 }
@@ -1974,6 +2038,7 @@ fn handle_window_command(
                     .map(|toplevel| toplevel.wl_surface().clone());
                 keyboard.set_focus(state, surface, SERIAL_COUNTER.next_serial());
             }
+            state.reflow_active_workspace();
             Ok(serde_json::json!({ "id": id, "minimized": true }))
         }
         "restore" => {
@@ -2009,6 +2074,7 @@ fn handle_window_command(
                     }
                 }
             }
+            state.reflow_active_workspace();
             Ok(serde_json::json!({ "id": id, "minimized": false }))
         }
         "move" => {
@@ -2216,7 +2282,19 @@ fn handle_window_command(
                 .and_then(serde_json::Value::as_str)
                 .unwrap_or("horizontal");
             let arranged = state.arrange_workspace(layout)?;
-            Ok(serde_json::json!({ "layout": layout, "arranged": arranged }))
+            state.workspace_layouts.insert(state.active_workspace, layout.to_owned());
+            Ok(serde_json::json!({ "layout": layout, "arranged": arranged, "automatic": true }))
+        }
+        "toggle_layout" => {
+            let current = state.workspace_layouts.get(&state.active_workspace).map(String::as_str);
+            if current == Some("horizontal") {
+                state.workspace_layouts.remove(&state.active_workspace);
+                Ok(serde_json::json!({ "layout": "floating", "automatic": false }))
+            } else {
+                let arranged = state.arrange_workspace("horizontal")?;
+                state.workspace_layouts.insert(state.active_workspace, "horizontal".to_owned());
+                Ok(serde_json::json!({ "layout": "horizontal", "arranged": arranged, "automatic": true }))
+            }
         }
         "workspace" => {
             let workspace = request
@@ -2247,6 +2325,7 @@ fn handle_window_command(
                 .and_then(|window| window.toplevel())
                 .map(|toplevel| toplevel.wl_surface().clone());
             keyboard.set_focus(state, focused_surface, SERIAL_COUNTER.next_serial());
+            state.reflow_active_workspace();
             Ok(serde_json::json!({ "active_workspace": workspace }))
         }
         "move_workspace" => {
@@ -2306,9 +2385,10 @@ fn handle_window_command(
                     keyboard.set_focus(state, Some(surface), SERIAL_COUNTER.next_serial());
                 }
             }
+            state.reflow_active_workspace();
             Ok(serde_json::json!({ "id": id, "workspace": workspace }))
         }
-        _ => Err(format!("unsupported compositor command '{command}'")),
+        _ => Err(format("unsupported compositor command '{command}'")),
     }
 }
 
