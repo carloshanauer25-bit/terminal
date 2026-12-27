@@ -95,7 +95,9 @@ fn widget_order(values: &BTreeMap<String, String>) -> Vec<&'static str> {
     if let Some(saved) = values.get("dashboard_order") {
         for key in saved.split(',') {
             if WIDGETS.iter().any(|(_, candidate)| *candidate == key) && !order.contains(&key) {
-                if let Some((_, known_key)) = WIDGETS.iter().find(|(_, candidate)| *candidate == key) {
+                if let Some((_, known_key)) =
+                    WIDGETS.iter().find(|(_, candidate)| *candidate == key)
+                {
                     order.push(*known_key);
                 }
             }
