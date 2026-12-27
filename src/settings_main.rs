@@ -252,8 +252,7 @@ fn draw(values: &BTreeMap<String, String>, selected: usize, status: &str) -> io:
     out.flush()
 }
 
-fn read_key() -> io::Result<Key> {
-    let mut stdin = io::stdin().lock();
+fn read_key(stdin: &mut impl Read) -> io::Result<Key> {
     let mut byte = [0_u8; 1];
     stdin.read_exact(&mut byte)?;
     Ok(match byte[0] {
@@ -353,11 +352,12 @@ fn run() -> io::Result<()> {
     let path = settings_path();
     let mut values = load_values(&path);
     let _raw = RawTerminal::enter()?;
+    let mut stdin = io::stdin().lock();
     let mut selected = 0_usize;
     let mut status = "Ready · settings are shared with the desktop dashboard".to_owned();
     loop {
         draw(&values, selected, &status)?;
-        match read_key()? {
+        match read_key(&mut stdin)? {
             Key::Up => selected = selected.saturating_sub(1),
             Key::Down => selected = (selected + 1).min(7 + WIDGETS.len()),
             Key::Left => {
