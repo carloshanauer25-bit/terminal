@@ -363,7 +363,7 @@ struct DashboardContext<'a> {
     active_workspace: usize,
     workspace_count: usize,
     local_windows: usize,
-    compositor_windows: &'a [crate::desktop::window_backend::CompositorWindow],
+    compositor_windows: &'a [window_backend::ExternalWindow],
     compositor_available: bool,
     installed_apps: usize,
 }
