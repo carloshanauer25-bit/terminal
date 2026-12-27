@@ -2135,8 +2135,15 @@ mod layout_tests {
         assert_eq!(rectangles[1].size.w, 333);
         assert_eq!(rectangles[2].loc.x, 666);
         assert_eq!(rectangles[2].size.w, 334);
-        assert_eq!(rectangles.last().unwrap().loc.x + rectangles.last().unwrap().size.w, 1000);
-        assert!(rectangles.iter().all(|rectangle| rectangle.loc.y == 0 && rectangle.size.h == 700));
+        assert_eq!(
+            rectangles.last().unwrap().loc.x + rectangles.last().unwrap().size.w,
+            1000
+        );
+        assert!(
+            rectangles
+                .iter()
+                .all(|rectangle| rectangle.loc.y == 0 && rectangle.size.h == 700)
+        );
     }
 
     #[test]
