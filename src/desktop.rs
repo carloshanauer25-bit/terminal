@@ -160,11 +160,64 @@ enum Page {
     Settings,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum DashboardWidget {
+    Workspace,
+    Windows,
+    System,
+}
+
+impl DashboardWidget {
+    fn key(self) -> &'static str {
+        match self {
+            Self::Workspace => "workspace",
+            Self::Windows => "windows",
+            Self::System => "system",
+        }
+    }
+
+    fn label(self) -> &'static str {
+        match self {
+            Self::Workspace => "Workspace overview",
+            Self::Windows => "Open windows",
+            Self::System => "System status",
+        }
+    }
+
+    fn parse(value: &str) -> Option<Self> {
+        match value {
+            "workspace" => Some(Self::Workspace),
+            "windows" => Some(Self::Windows),
+            "system" => Some(Self::System),
+            _ => None,
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug)]
 struct DashboardPreferences {
     workspace: bool,
     windows: bool,
     system: bool,
+    order: [DashboardWidget; 3],
+}
+
+impl DashboardPreferences {
+    fn visible(&self, widget: DashboardWidget) -> bool {
+        match widget {
+            DashboardWidget::Workspace => self.workspace,
+            DashboardWidget::Windows => self.windows,
+            DashboardWidget::System => self.system,
+        }
+    }
+
+    fn visible_mut(&mut self, widget: DashboardWidget) -> &mut bool {
+        match widget {
+            DashboardWidget::Workspace => &mut self.workspace,
+            DashboardWidget::Windows => &mut self.windows,
+            DashboardWidget::System => &mut self.system,
+        }
+    }
 }
 
 impl Default for DashboardPreferences {
@@ -173,6 +226,11 @@ impl Default for DashboardPreferences {
             workspace: true,
             windows: true,
             system: true,
+            order: [
+                DashboardWidget::Workspace,
+                DashboardWidget::Windows,
+                DashboardWidget::System,
+            ],
         }
     }
 }
@@ -232,6 +290,18 @@ impl DesktopSettings {
                 "dashboard_system" => {
                     settings.dashboard.system = value.trim() == "true";
                 }
+                "dashboard_order" => {
+                    let parsed = value
+                        .trim()
+                        .split(',')
+                        .filter_map(DashboardWidget::parse)
+                        .collect::<Vec<_>>();
+                    if parsed.len() == 3
+                        && parsed.iter().copied().collect::<std::collections::HashSet<_>>().len() == 3
+                    {
+                        settings.dashboard.order = [parsed[0], parsed[1], parsed[2]];
+                    }
+                }
                 _ => {}
             }
         }
@@ -249,12 +319,15 @@ impl DesktopSettings {
         fs::create_dir_all(parent)?;
         let temporary = path.with_extension("conf.tmp");
         let contents = format!(
-            "workspace_count={}\nactive_workspace={}\ndashboard_workspace={}\ndashboard_windows={}\ndashboard_system={}\n",
+            "workspace_count={}\nactive_workspace={}\ndashboard_workspace={}\ndashboard_windows={}\ndashboard_system={}\ndashboard_order={},{},{}\n",
             self.workspace_count,
             self.active_workspace,
             self.dashboard.workspace,
             self.dashboard.windows,
             self.dashboard.system,
+            self.dashboard.order[0].key(),
+            self.dashboard.order[1].key(),
+            self.dashboard.order[2].key(),
         );
         fs::write(&temporary, contents)?;
         fs::rename(temporary, path)
@@ -1216,11 +1289,24 @@ impl TerminalDesktop {
                     .color(MUTED),
                 );
                 ui.add_space(8.0);
-                ui.checkbox(&mut self.dashboard.workspace, "Workspace overview");
-                ui.checkbox(&mut self.dashboard.windows, "Open windows");
-                ui.checkbox(&mut self.dashboard.system, "System status");
+                let mut reordered = None;
+                for index in 0..self.dashboard.order.len() {
+                    let widget = self.dashboard.order[index];
+                    ui.horizontal(|ui| {
+                        ui.checkbox(self.dashboard.visible_mut(widget), widget.label());
+                        if ui.small_button("↑").clicked() && index > 0 {
+                            reordered = Some((index, index - 1));
+                        }
+                        if ui.small_button("↓").clicked() && index + 1 < self.dashboard.order.len() {
+                            reordered = Some((index, index + 1));
+                        }
+                    });
+                }
+                if let Some((from, to)) = reordered {
+                    self.dashboard.order.swap(from, to);
+                }
                 ui.label(
-                    RichText::new("Changes are saved automatically and restored next time.")
+                    RichText::new("Toggle panels and use the arrows to change their order. Changes save automatically.")
                         .size(10.0)
                         .color(MUTED),
                 );
@@ -1264,6 +1350,7 @@ impl TerminalDesktop {
             || current_settings.dashboard.workspace != previous_settings.dashboard.workspace
             || current_settings.dashboard.windows != previous_settings.dashboard.windows
             || current_settings.dashboard.system != previous_settings.dashboard.system
+            || current_settings.dashboard.order != previous_settings.dashboard.order
         {
             self.save_settings();
         }
@@ -1284,13 +1371,25 @@ impl TerminalDesktop {
         };
         let installed_apps = self.app_registry.apps().len();
 
-        ui.columns(3, |columns| {
+        let visible_widgets = self
+            .dashboard
+            .order
+            .into_iter()
+            .filter(|widget| self.dashboard.visible(*widget))
+            .collect::<Vec<_>>();
+
+        ui.columns(visible_widgets.len().max(1), |columns| {
             if self.dashboard.workspace {
                 egui::Frame::new()
                     .fill(SURFACE)
                     .stroke(egui::Stroke::new(1.0, BORDER))
                     .inner_margin(egui::Margin::same(12))
-                    .show(&mut columns[0], |ui| {
+                     .show(
+                        &mut columns[visible_widgets
+                            .iter()
+                            .position(|widget| *widget == DashboardWidget::Workspace)
+                            .unwrap_or(0)],
+                        |ui| {
                         ui.label(
                             RichText::new("┌─ WORKSPACE")
                                 .monospace()
@@ -1341,7 +1440,12 @@ impl TerminalDesktop {
                     .fill(SURFACE)
                     .stroke(egui::Stroke::new(1.0, BORDER))
                     .inner_margin(egui::Margin::same(12))
-                    .show(&mut columns[1], |ui| {
+                     .show(
+                        &mut columns[visible_widgets
+                            .iter()
+                            .position(|widget| *widget == DashboardWidget::Windows)
+                            .unwrap_or(0)],
+                        |ui| {
                         ui.label(
                             RichText::new("┌─ WINDOWS")
                                 .monospace()
@@ -1389,7 +1493,12 @@ impl TerminalDesktop {
                     .fill(SURFACE)
                     .stroke(egui::Stroke::new(1.0, BORDER))
                     .inner_margin(egui::Margin::same(12))
-                    .show(&mut columns[2], |ui| {
+                     .show(
+                        &mut columns[visible_widgets
+                            .iter()
+                            .position(|widget| *widget == DashboardWidget::System)
+                            .unwrap_or(0)],
+                        |ui| {
                         ui.label(
                             RichText::new("┌─ SYSTEM")
                                 .monospace()
@@ -1805,6 +1914,11 @@ mod tests {
                 workspace: false,
                 windows: true,
                 system: false,
+                order: [
+                    DashboardWidget::System,
+                    DashboardWidget::Workspace,
+                    DashboardWidget::Windows,
+                ],
             },
         };
 
@@ -1817,6 +1931,14 @@ mod tests {
         assert!(!loaded.dashboard.workspace);
         assert!(loaded.dashboard.windows);
         assert!(!loaded.dashboard.system);
+        assert_eq!(
+            loaded.dashboard.order,
+            [
+                DashboardWidget::System,
+                DashboardWidget::Workspace,
+                DashboardWidget::Windows,
+            ]
+        );
     }
 
     #[test]
