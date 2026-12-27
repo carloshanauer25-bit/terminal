@@ -160,7 +160,7 @@ enum Page {
     Settings,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 enum DashboardWidget {
     Workspace,
     Windows,
