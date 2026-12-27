@@ -219,12 +219,62 @@ impl Compositor {
         let request = serde_json::json!({ "id": id });
         let _ = handle_window_command(command, &request, self, &keyboard);
     }
+
+    fn place_desktop_surface(&mut self, surface: &ToplevelSurface) {
+        let is_desktop = with_states(surface.wl_surface(), |states| {
+            states
+                .data_map
+                .get::<XdgToplevelSurfaceData>()
+                .and_then(|data| data.lock().ok())
+                .and_then(|attributes| attributes.app_id.clone())
+                .is_some_and(|app_id| app_id == "com.carloshanauer.terminal-desktop")
+        });
+        if !is_desktop {
+            return;
+        }
+
+        if let Some(mode) = self.output.as_ref().and_then(Output::current_mode) {
+            let size = (mode.size.w, mode.size.h).into();
+            surface.with_pending_state(|pending| {
+                pending.states.set(xdg_toplevel::State::Fullscreen);
+                pending.states.unset(xdg_toplevel::State::Activated);
+                pending.size = Some(size);
+            });
+            surface.send_configure();
+        }
+
+        let Some(id) = self.window_id_for_surface(surface.wl_surface()) else {
+            return;
+        };
+        let Some(window) = self.windows.get(&id).map(|managed| managed.window.clone()) else {
+            return;
+        };
+        if let Some(managed) = self.windows.get_mut(&id) {
+            managed.is_desktop = true;
+            managed.location = (0, 0).into();
+        }
+
+        // The desktop is a full-output background surface, not an ordinary
+        // application window. Keep it below every app window and on every workspace.
+        self.space.map_element(window.clone(), (0, 0), false);
+        self.space.lower_element(&window);
+        self.focused_window = self.topmost_window_id();
+        let focused_surface = self
+            .focused_window
+            .and_then(|focused| self.windows.get(&focused))
+            .and_then(|managed| managed.window.toplevel())
+            .map(|toplevel| toplevel.wl_surface().clone());
+        if let Some(keyboard) = self.seat.get_keyboard() {
+            keyboard.set_focus(self, focused_surface, SERIAL_COUNTER.next_serial());
+        }
+    }
 }
 
 struct ManagedWindow {
     window: Window,
     workspace: u32,
     location: Point<i32, Logical>,
+    is_desktop: bool,
     minimized: bool,
     fullscreen: bool,
     maximized: bool,
@@ -659,6 +709,7 @@ impl Compositor {
                 window,
                 workspace: self.active_workspace,
                 location,
+                is_desktop: false,
                 minimized: false,
                 fullscreen: false,
                 maximized: false,
@@ -718,6 +769,7 @@ impl XdgShellHandler for Compositor {
                 window,
                 workspace: self.active_workspace,
                 location: (offset, offset).into(),
+                is_desktop: false,
                 minimized: false,
                 fullscreen: false,
                 maximized: false,
@@ -726,6 +778,7 @@ impl XdgShellHandler for Compositor {
             },
         );
         self.focused_window = Some(id);
+        self.place_desktop_surface(&window.toplevel().expect("Wayland window has a toplevel"));
         if let (Some(keyboard), Some(surface)) = (
             self.seat.get_keyboard(),
             self.windows
@@ -735,6 +788,10 @@ impl XdgShellHandler for Compositor {
         ) {
             keyboard.set_focus(self, Some(surface), SERIAL_COUNTER.next_serial());
         }
+    }
+
+    fn app_id_changed(&mut self, surface: ToplevelSurface) {
+        self.place_desktop_surface(&surface);
     }
 
     fn toplevel_destroyed(&mut self, surface: ToplevelSurface) {
@@ -1547,7 +1604,7 @@ fn handle_window_command(
     match command {
         "ping" => Ok(serde_json::json!({ "service": "terminal-compositor", "protocol": 1 })),
         "list" => {
-            let mut windows = state.windows.iter().map(|(id, managed)| {
+            let mut windows = state.windows.iter().filter(|(_, managed)| !managed.is_desktop).map(|(id, managed)| {
                 let (title, app_id) = if let Some(toplevel) = managed.window.toplevel() {
                     with_states(toplevel.wl_surface(), |states| {
                         states.data_map.get::<XdgToplevelSurfaceData>()
@@ -1879,7 +1936,7 @@ fn handle_window_command(
             let visible = state
                 .windows
                 .values()
-                .filter(|w| w.workspace == workspace && !w.minimized)
+                .filter(|w| (w.is_desktop || w.workspace == workspace) && !w.minimized)
                 .map(|w| (w.window.clone(), w.location))
                 .collect::<Vec<_>>();
             let mapped = state.space.elements().cloned().collect::<Vec<_>>();
@@ -1889,6 +1946,9 @@ fn handle_window_command(
             state.active_workspace = workspace;
             for (window, location) in visible {
                 state.space.map_element(window, location, false);
+            }
+            if let Some(desktop) = state.windows.values().find(|managed| managed.is_desktop).map(|managed| managed.window.clone()) {
+                state.space.lower_element(&desktop);
             }
             state.focused_window = state.topmost_window_id();
             let focused_surface = state
@@ -1908,6 +1968,9 @@ fn handle_window_command(
                 .filter(|v| *v > 0 && *v <= u32::MAX as u64)
                 .ok_or_else(|| "move_workspace requires a positive integer".to_owned())?
                 as u32;
+            if state.windows.get(&id).is_some_and(|managed| managed.is_desktop) {
+                return Err("the desktop surface is pinned to every workspace".to_owned());
+            }
             let (window, old_workspace, minimized, location) = {
                 let managed = state
                     .windows
