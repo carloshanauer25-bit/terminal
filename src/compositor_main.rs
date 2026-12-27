@@ -1290,6 +1290,12 @@ impl SessionLockHandler for Compositor {
         surface: LockSurface,
         _output: smithay::reexports::wayland_server::protocol::wl_output::WlOutput,
     ) {
+        let lock_size = self
+            .output
+            .as_ref()
+            .and_then(Output::current_mode)
+            .map(|mode| (mode.size.w as u32, mode.size.h as u32).into());
+        surface.with_pending_state(|pending| pending.size = lock_size);
         let wl_surface = surface.wl_surface().clone();
         self.lock_surfaces.push(surface);
         if let Some(keyboard) = self.seat.get_keyboard() {
