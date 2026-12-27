@@ -298,14 +298,7 @@ impl Compositor {
 
         let rectangles = match layout {
             "horizontal" => horizontal_tile_rectangles(mode.size.w, mode.size.h, windows.len()),
-            "cascade" => windows
-                .iter()
-                .enumerate()
-                .map(|(index, (_, window, _))| {
-                    let offset = 36 + (index as i32 % 8) * 28;
-                    Rectangle::new((offset, offset).into(), window.geometry().size)
-                })
-                .collect(),
+            "cascade" => cascade_rectangles(mode.size.w, mode.size.h, windows.len()),
             _ => return Err("layout must be 'horizontal' or 'cascade'".to_owned()),
         };
 
@@ -329,6 +322,24 @@ impl Compositor {
 
         Ok(windows.len())
     }
+}
+
+fn cascade_rectangles(
+    width: i32,
+    height: i32,
+    count: usize,
+) -> Vec<Rectangle<i32, Logical>> {
+    if count == 0 || width <= 0 || height <= 0 {
+        return Vec::new();
+    }
+
+    let size = ((width * 2 / 3).max(1), (height * 2 / 3).max(1)).into();
+    (0..count)
+        .map(|index| {
+            let offset = 36 + (index as i32 % 8) * 28;
+            Rectangle::new((offset, offset).into(), size)
+        })
+        .collect()
 }
 
 fn horizontal_tile_rectangles(
@@ -2144,6 +2155,15 @@ mod layout_tests {
                 .iter()
                 .all(|rectangle| rectangle.loc.y == 0 && rectangle.size.h == 700)
         );
+    }
+
+    #[test]
+    fn cascade_layout_staggers_windows_at_a_readable_size() {
+        let rectangles = cascade_rectangles(1200, 900, 3);
+        assert_eq!(rectangles.len(), 3);
+        assert_eq!(rectangles[0].size, (800, 600).into());
+        assert_eq!(rectangles[1].loc, (64, 64).into());
+        assert_eq!(rectangles[2].loc, (92, 92).into());
     }
 
     #[test]
