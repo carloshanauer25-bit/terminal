@@ -1947,7 +1947,12 @@ fn handle_window_command(
             for (window, location) in visible {
                 state.space.map_element(window, location, false);
             }
-            if let Some(desktop) = state.windows.values().find(|managed| managed.is_desktop).map(|managed| managed.window.clone()) {
+            if let Some(desktop) = state
+                .windows
+                .values()
+                .find(|managed| managed.is_desktop)
+                .map(|managed| managed.window.clone())
+            {
                 state.space.lower_element(&desktop);
             }
             state.focused_window = state.topmost_window_id();
@@ -1968,7 +1973,11 @@ fn handle_window_command(
                 .filter(|v| *v > 0 && *v <= u32::MAX as u64)
                 .ok_or_else(|| "move_workspace requires a positive integer".to_owned())?
                 as u32;
-            if state.windows.get(&id).is_some_and(|managed| managed.is_desktop) {
+            if state
+                .windows
+                .get(&id)
+                .is_some_and(|managed| managed.is_desktop)
+            {
                 return Err("the desktop surface is pinned to every workspace".to_owned());
             }
             let (window, old_workspace, minimized, location) = {
