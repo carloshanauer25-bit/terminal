@@ -241,7 +241,10 @@ impl DesktopSettings {
 
     fn save(&self, path: &PathBuf) -> std::io::Result<()> {
         let parent = path.parent().ok_or_else(|| {
-            std::io::Error::new(std::io::ErrorKind::InvalidInput, "settings path has no parent")
+            std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                "settings path has no parent",
+            )
         })?;
         fs::create_dir_all(parent)?;
         let temporary = path.with_extension("conf.tmp");
