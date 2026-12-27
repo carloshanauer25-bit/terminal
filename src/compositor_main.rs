@@ -324,11 +324,7 @@ impl Compositor {
     }
 }
 
-fn cascade_rectangles(
-    width: i32,
-    height: i32,
-    count: usize,
-) -> Vec<Rectangle<i32, Logical>> {
+fn cascade_rectangles(width: i32, height: i32, count: usize) -> Vec<Rectangle<i32, Logical>> {
     if count == 0 || width <= 0 || height <= 0 {
         return Vec::new();
     }
