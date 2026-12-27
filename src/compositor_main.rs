@@ -2113,6 +2113,40 @@ fn handle_window_command(
     }
 }
 
+#[cfg(test)]
+mod layout_tests {
+    use super::*;
+
+    #[test]
+    fn horizontal_layout_covers_one_window() {
+        let rectangles = horizontal_tile_rectangles(1200, 800, 1);
+        assert_eq!(rectangles.len(), 1);
+        assert_eq!(rectangles[0].loc, (0, 0).into());
+        assert_eq!(rectangles[0].size, (1200, 800).into());
+    }
+
+    #[test]
+    fn horizontal_layout_divides_output_without_gaps_or_overlap() {
+        let rectangles = horizontal_tile_rectangles(1000, 700, 3);
+        assert_eq!(rectangles.len(), 3);
+        assert_eq!(rectangles[0].loc.x, 0);
+        assert_eq!(rectangles[0].size.w, 333);
+        assert_eq!(rectangles[1].loc.x, 333);
+        assert_eq!(rectangles[1].size.w, 333);
+        assert_eq!(rectangles[2].loc.x, 666);
+        assert_eq!(rectangles[2].size.w, 334);
+        assert_eq!(rectangles.last().unwrap().loc.x + rectangles.last().unwrap().size.w, 1000);
+        assert!(rectangles.iter().all(|rectangle| rectangle.loc.y == 0 && rectangle.size.h == 700));
+    }
+
+    #[test]
+    fn horizontal_layout_handles_empty_and_invalid_outputs() {
+        assert!(horizontal_tile_rectangles(1000, 700, 0).is_empty());
+        assert!(horizontal_tile_rectangles(0, 700, 2).is_empty());
+        assert!(horizontal_tile_rectangles(1000, 0, 2).is_empty());
+    }
+}
+
 fn send_frame_callbacks(surface: &wl_surface::WlSurface, time: u32) {
     with_surface_tree_downward(
         surface,
