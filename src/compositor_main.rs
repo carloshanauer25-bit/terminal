@@ -1567,7 +1567,12 @@ fn main() -> Result<(), Box<dyn Error>> {
                             Some(("toggle_layout".to_owned(), None))
                         } else if let Some(workspace) = workspace {
                             Some((
-                                if modifiers.alt { "move_workspace" } else { "workspace" }.to_owned(),
+                                if modifiers.alt {
+                                    "move_workspace"
+                                } else {
+                                    "workspace"
+                                }
+                                .to_owned(),
                                 Some(workspace),
                             ))
                         } else {
@@ -1587,19 +1592,30 @@ fn main() -> Result<(), Box<dyn Error>> {
                             if !state.session_locked {
                                 match spawn_lock_client(&socket_name) {
                                     Ok(child) => children.push(child),
-                                    Err(error) => eprintln!("Terminal: Super+L could not start swaylock: {error}"),
+                                    Err(error) => eprintln!(
+                                        "Terminal: Super+L could not start swaylock: {error}"
+                                    ),
                                 }
                             }
                         } else {
                             let id = state.focused_window;
                             let request = match command.as_str() {
-                                "workspace" => serde_json::json!({ "workspace": workspace.unwrap() }),
-                                "move_workspace" => serde_json::json!({ "id": id, "workspace": workspace.unwrap() }),
+                                "workspace" => {
+                                    serde_json::json!({ "workspace": workspace.unwrap() })
+                                }
+                                "move_workspace" => {
+                                    serde_json::json!({ "id": id, "workspace": workspace.unwrap() })
+                                }
                                 "toggle_layout" => serde_json::json!({}),
                                 _ => serde_json::json!({ "id": id }),
                             };
-                            if (command == "workspace" || command == "toggle_layout" || id.is_some()) {
-                                if let Err(error) = handle_window_command(&command, &request, &mut state, &keyboard) {
+                            if command == "workspace"
+                                || command == "toggle_layout"
+                                || id.is_some()
+                            {
+                                if let Err(error) =
+                                    handle_window_command(&command, &request, &mut state, &keyboard)
+                                {
                                     eprintln!("Terminal: shortcut {command} failed: {error}");
                                 }
                             }
@@ -2282,18 +2298,27 @@ fn handle_window_command(
                 .and_then(serde_json::Value::as_str)
                 .unwrap_or("horizontal");
             let arranged = state.arrange_workspace(layout)?;
-            state.workspace_layouts.insert(state.active_workspace, layout.to_owned());
+            state
+                .workspace_layouts
+                .insert(state.active_workspace, layout.to_owned());
             Ok(serde_json::json!({ "layout": layout, "arranged": arranged, "automatic": true }))
         }
         "toggle_layout" => {
-            let current = state.workspace_layouts.get(&state.active_workspace).map(String::as_str);
+            let current = state
+                .workspace_layouts
+                .get(&state.active_workspace)
+                .map(String::as_str);
             if current == Some("horizontal") {
                 state.workspace_layouts.remove(&state.active_workspace);
                 Ok(serde_json::json!({ "layout": "floating", "automatic": false }))
             } else {
                 let arranged = state.arrange_workspace("horizontal")?;
-                state.workspace_layouts.insert(state.active_workspace, "horizontal".to_owned());
-                Ok(serde_json::json!({ "layout": "horizontal", "arranged": arranged, "automatic": true }))
+                state
+                    .workspace_layouts
+                    .insert(state.active_workspace, "horizontal".to_owned());
+                Ok(
+                    serde_json::json!({ "layout": "horizontal", "arranged": arranged, "automatic": true }),
+                )
             }
         }
         "workspace" => {
