@@ -359,6 +359,180 @@ impl Page {
     }
 }
 
+struct DashboardContext<'a> {
+    active_workspace: usize,
+    workspace_count: usize,
+    local_windows: usize,
+    compositor_windows: &'a [crate::desktop::window_backend::CompositorWindow],
+    compositor_available: bool,
+    installed_apps: usize,
+}
+
+type DashboardRenderer = for<'a> fn(&mut egui::Ui, &DashboardContext<'a>);
+
+struct DashboardWidgetDefinition {
+    id: DashboardWidget,
+    render: DashboardRenderer,
+}
+
+const DASHBOARD_WIDGETS: [DashboardWidgetDefinition; 3] = [
+    DashboardWidgetDefinition {
+        id: DashboardWidget::Workspace,
+        render: render_workspace_widget,
+    },
+    DashboardWidgetDefinition {
+        id: DashboardWidget::Windows,
+        render: render_windows_widget,
+    },
+    DashboardWidgetDefinition {
+        id: DashboardWidget::System,
+        render: render_system_widget,
+    },
+];
+
+fn widget_frame(ui: &mut egui::Ui, title: &str, content: impl FnOnce(&mut egui::Ui)) {
+    egui::Frame::new()
+        .fill(SURFACE)
+        .stroke(egui::Stroke::new(1.0, BORDER))
+        .inner_margin(egui::Margin::same(12))
+        .show(ui, |ui| {
+            ui.label(
+                RichText::new(format!("┌─ {title}"))
+                    .monospace()
+                    .strong()
+                    .color(ACCENT),
+            );
+            ui.add_space(8.0);
+            content(ui);
+        });
+}
+
+fn render_workspace_widget(ui: &mut egui::Ui, context: &DashboardContext<'_>) {
+    widget_frame(ui, "WORKSPACE", |ui| {
+        for workspace in 1..=context.workspace_count {
+            let name = match workspace {
+                1 => "MAIN",
+                2 => "WEB",
+                3 => "CODE",
+                _ => "MISC",
+            };
+            let marker = if workspace == context.active_workspace {
+                "▶"
+            } else {
+                " "
+            };
+            ui.label(
+                RichText::new(format!("{marker}  {workspace:02}  {name}"))
+                    .monospace()
+                    .color(if workspace == context.active_workspace {
+                        TEXT
+                    } else {
+                        MUTED
+                    }),
+            );
+        }
+        ui.add_space(8.0);
+        ui.label(
+            RichText::new("CTRL+ALT+← / →")
+                .monospace()
+                .size(10.0)
+                .color(MUTED),
+        );
+        ui.label(
+            RichText::new("switch workspace")
+                .monospace()
+                .size(10.0)
+                .color(MUTED),
+        );
+    });
+}
+
+fn render_windows_widget(ui: &mut egui::Ui, context: &DashboardContext<'_>) {
+    widget_frame(ui, "WINDOWS", |ui| {
+        ui.label(
+            RichText::new(format!("INTERNAL  {:02}", context.local_windows))
+                .monospace()
+                .color(TEXT),
+        );
+        ui.label(
+            RichText::new(format!(
+                "COMPOSITOR {:02}",
+                context.compositor_windows.len()
+            ))
+            .monospace()
+            .color(TEXT),
+        );
+        ui.add_space(8.0);
+        for window in context.compositor_windows.iter().take(3) {
+            let title = if window.title.is_empty() {
+                &window.app_id
+            } else {
+                &window.title
+            };
+            ui.label(
+                RichText::new(format!("· {title}"))
+                    .monospace()
+                    .size(10.0)
+                    .color(MUTED),
+            );
+        }
+        if context.compositor_windows.is_empty() && context.local_windows == 0 {
+            ui.label(
+                RichText::new("No application windows")
+                    .monospace()
+                    .size(10.0)
+                    .color(MUTED),
+            );
+        }
+    });
+}
+
+fn render_system_widget(ui: &mut egui::Ui, context: &DashboardContext<'_>) {
+    let compositor_status = if context.compositor_available {
+        "ONLINE"
+    } else {
+        "WAITING FOR APP"
+    };
+    widget_frame(ui, "SYSTEM", |ui| {
+        ui.horizontal(|ui| {
+            ui.label(
+                RichText::new("COMPOSITOR")
+                    .monospace()
+                    .size(10.0)
+                    .color(MUTED),
+            );
+            ui.label(
+                RichText::new(compositor_status)
+                    .monospace()
+                    .size(10.0)
+                    .color(if context.compositor_available {
+                        GREEN
+                    } else {
+                        MUTED
+                    }),
+            );
+        });
+        ui.label(
+            RichText::new(format!("APPLICATIONS  {:03}", context.installed_apps))
+                .monospace()
+                .color(TEXT),
+        );
+        ui.add_space(8.0);
+        ui.label(
+            RichText::new("CTRL+SPACE  launch")
+                .monospace()
+                .size(10.0)
+                .color(MUTED),
+        );
+        ui.label(
+            RichText::new("ESC          dismiss")
+                .monospace()
+                .size(10.0)
+                .color(MUTED),
+        );
+    });
+}
+
 pub struct TerminalDesktop {
     page: Page,
     window_manager: WindowManager,
@@ -1369,13 +1543,14 @@ impl TerminalDesktop {
             .filter(|window| window.workspace == self.active_workspace && !window.minimized)
             .count();
         let compositor_windows = self.window_backend.windows();
-        let compositor_status = if self.window_backend.available() {
-            "ONLINE"
-        } else {
-            "WAITING FOR APP"
+        let context = DashboardContext {
+            active_workspace: self.active_workspace,
+            workspace_count: self.workspace_count,
+            local_windows,
+            compositor_windows: &compositor_windows,
+            compositor_available: self.window_backend.available(),
+            installed_apps: self.app_registry.apps().len(),
         };
-        let installed_apps = self.app_registry.apps().len();
-
         let visible_widgets = self
             .dashboard
             .order
@@ -1384,170 +1559,10 @@ impl TerminalDesktop {
             .collect::<Vec<_>>();
 
         ui.columns(visible_widgets.len().max(1), |columns| {
-            if self.dashboard.workspace {
-                egui::Frame::new()
-                    .fill(SURFACE)
-                    .stroke(egui::Stroke::new(1.0, BORDER))
-                    .inner_margin(egui::Margin::same(12))
-                    .show(
-                        &mut columns[visible_widgets
-                            .iter()
-                            .position(|widget| *widget == DashboardWidget::Workspace)
-                            .unwrap_or(0)],
-                        |ui| {
-                        ui.label(
-                            RichText::new("┌─ WORKSPACE")
-                                .monospace()
-                                .strong()
-                                .color(ACCENT),
-                        );
-                        ui.add_space(8.0);
-                        for workspace in 1..=self.workspace_count {
-                            let name = match workspace {
-                                1 => "MAIN",
-                                2 => "WEB",
-                                3 => "CODE",
-                                _ => "MISC",
-                            };
-                            let marker = if workspace == self.active_workspace {
-                                "▶"
-                            } else {
-                                " "
-                            };
-                            ui.label(
-                                RichText::new(format!("{marker}  {workspace:02}  {name}"))
-                                    .monospace()
-                                    .color(if workspace == self.active_workspace {
-                                        TEXT
-                                    } else {
-                                        MUTED
-                                    }),
-                            );
-                        }
-                        ui.add_space(8.0);
-                        ui.label(
-                            RichText::new("CTRL+ALT+← / →")
-                                .monospace()
-                                .size(10.0)
-                                .color(MUTED),
-                        );
-                        ui.label(
-                            RichText::new("switch workspace")
-                                .monospace()
-                                .size(10.0)
-                                .color(MUTED),
-                        );
-                    });
-            }
-
-            if self.dashboard.windows {
-                egui::Frame::new()
-                    .fill(SURFACE)
-                    .stroke(egui::Stroke::new(1.0, BORDER))
-                    .inner_margin(egui::Margin::same(12))
-                     .show(
-                        &mut columns[visible_widgets
-                            .iter()
-                            .position(|widget| *widget == DashboardWidget::Windows)
-                            .unwrap_or(0)],
-                        |ui| {
-                        ui.label(
-                            RichText::new("┌─ WINDOWS")
-                                .monospace()
-                                .strong()
-                                .color(ACCENT),
-                        );
-                        ui.add_space(8.0);
-                        ui.label(
-                            RichText::new(format!("INTERNAL  {:02}", local_windows))
-                                .monospace()
-                                .color(TEXT),
-                        );
-                        ui.label(
-                            RichText::new(format!("COMPOSITOR {:02}", compositor_windows.len()))
-                                .monospace()
-                                .color(TEXT),
-                        );
-                        ui.add_space(8.0);
-                        for window in compositor_windows.iter().take(3) {
-                            let title = if window.title.is_empty() {
-                                &window.app_id
-                            } else {
-                                &window.title
-                            };
-                            ui.label(
-                                RichText::new(format!("· {}", title))
-                                    .monospace()
-                                    .size(10.0)
-                                    .color(MUTED),
-                            );
-                        }
-                        if compositor_windows.is_empty() && local_windows == 0 {
-                            ui.label(
-                                RichText::new("No application windows")
-                                    .monospace()
-                                    .size(10.0)
-                                    .color(MUTED),
-                            );
-                        }
-                    });
-            }
-
-            if self.dashboard.system {
-                egui::Frame::new()
-                    .fill(SURFACE)
-                    .stroke(egui::Stroke::new(1.0, BORDER))
-                    .inner_margin(egui::Margin::same(12))
-                     .show(
-                        &mut columns[visible_widgets
-                            .iter()
-                            .position(|widget| *widget == DashboardWidget::System)
-                            .unwrap_or(0)],
-                        |ui| {
-                        ui.label(
-                            RichText::new("┌─ SYSTEM")
-                                .monospace()
-                                .strong()
-                                .color(ACCENT),
-                        );
-                        ui.add_space(8.0);
-                        ui.horizontal(|ui| {
-                            ui.label(
-                                RichText::new("COMPOSITOR")
-                                    .monospace()
-                                    .size(10.0)
-                                    .color(MUTED),
-                            );
-                            ui.label(
-                                RichText::new(compositor_status)
-                                    .monospace()
-                                    .size(10.0)
-                                    .color(if self.window_backend.available() {
-                                        GREEN
-                                    } else {
-                                        MUTED
-                                    }),
-                            );
-                        });
-                        ui.label(
-                            RichText::new(format!("APPLICATIONS  {:03}", installed_apps))
-                                .monospace()
-                                .color(TEXT),
-                        );
-                        ui.add_space(8.0);
-                        ui.label(
-                            RichText::new("CTRL+SPACE  launch")
-                                .monospace()
-                                .size(10.0)
-                                .color(MUTED),
-                        );
-                        ui.label(
-                            RichText::new("ESC          dismiss")
-                                .monospace()
-                                .size(10.0)
-                                .color(MUTED),
-                        );
-                    });
+            for (column_index, widget) in visible_widgets.iter().enumerate() {
+                if let Some(definition) = DASHBOARD_WIDGETS.iter().find(|item| item.id == *widget) {
+                    (definition.render)(&mut columns[column_index], &context);
+                }
             }
         });
     }
