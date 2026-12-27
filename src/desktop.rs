@@ -2234,7 +2234,7 @@ mod tests {
                 ..DashboardPreferences::default()
             },
             style: DashboardStyle { font: DashboardFont::Proportional, font_size: 16.0, accent: [220, 100, 140], ..DashboardStyle::default() },
-            scratchpad: "test note\\nsecond line".to_owned(),
+            scratchpad: "test note\nsecond line".to_owned(),
         };
 
         settings.save(&path).expect("settings should save");
@@ -2251,7 +2251,7 @@ mod tests {
         assert_eq!(loaded.style.font, DashboardFont::Proportional);
         assert_eq!(loaded.style.font_size, 16.0);
         assert_eq!(loaded.style.accent, [220, 100, 140]);
-        assert_eq!(loaded.scratchpad, "test note\\nsecond line");
+        assert_eq!(loaded.scratchpad, "test note\nsecond line");
     }
 
     #[test]
