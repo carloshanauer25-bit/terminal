@@ -48,7 +48,7 @@ use smithay::{
     },
     input::{
         Seat, SeatHandler, SeatState,
-        keyboard::{keysyms, FilterResult},
+        keyboard::{FilterResult, keysyms},
         pointer::{ButtonEvent, Focus, GrabStartData as PointerGrabStartData, MotionEvent},
     },
     output::{Mode, Output, PhysicalProperties, Subpixel},
@@ -83,11 +83,11 @@ use smithay::{
                 set_data_device_focus, set_data_device_selection,
             },
         },
+        session_lock::{LockSurface, SessionLockHandler, SessionLockManagerState, SessionLocker},
         shell::xdg::{
             PopupSurface, PositionerState, ToplevelSurface, XdgShellHandler, XdgShellState,
             XdgToplevelSurfaceData,
         },
-        session_lock::{LockSurface, SessionLockHandler, SessionLockManagerState, SessionLocker},
         shm::{ShmHandler, ShmState},
         xwayland_keyboard_grab::{XWaylandKeyboardGrabHandler, XWaylandKeyboardGrabState},
         xwayland_shell::{XWaylandShellHandler, XWaylandShellState},
@@ -1285,7 +1285,11 @@ impl SessionLockHandler for Compositor {
         }
     }
 
-    fn new_surface(&mut self, surface: LockSurface, _output: smithay::reexports::wayland_server::protocol::wl_output::WlOutput) {
+    fn new_surface(
+        &mut self,
+        surface: LockSurface,
+        _output: smithay::reexports::wayland_server::protocol::wl_output::WlOutput,
+    ) {
         let wl_surface = surface.wl_surface().clone();
         self.lock_surfaces.push(surface);
         if let Some(keyboard) = self.seat.get_keyboard() {
@@ -1328,7 +1332,8 @@ fn main() -> Result<(), Box<dyn Error>> {
     let mut display: Display<Compositor> = Display::new()?;
     let display_handle = display.handle();
     let compositor_state = CompositorState::new::<Compositor>(&display_handle);
-    let session_lock_state = SessionLockManagerState::new::<Compositor, _>(&display_handle, |_| true);
+    let session_lock_state =
+        SessionLockManagerState::new::<Compositor, _>(&display_handle, |_| true);
     let shm_state = ShmState::new::<Compositor>(&display_handle, vec![]);
     let mut seat_state = SeatState::new();
     let seat = seat_state.new_wl_seat(&display_handle, "terminal");
@@ -1605,41 +1610,41 @@ fn main() -> Result<(), Box<dyn Error>> {
                     .collect::<Vec<WaylandSurfaceRenderElement<GlesRenderer>>>()
             } else {
                 state
-                .space
-                .elements()
-                .flat_map(|window| {
-                    let location = state
-                        .space
-                        .element_location(window)
-                        .unwrap_or((0, 0).into());
-                    let Some(surface) = window.wl_surface() else {
-                        return Vec::new();
-                    };
-                    let surface = surface.as_ref();
-                    let mut elements = render_elements_from_surface_tree(
-                        renderer,
-                        surface,
-                        (location.x, location.y),
-                        1.0,
-                        1.0,
-                        Kind::Unspecified,
-                    );
-                    for (popup, popup_location) in PopupManager::popups_for_surface(surface) {
-                        let popup_offset =
-                            window.geometry().loc + popup_location - popup.geometry().loc;
-                        let mut popup_elements = render_elements_from_surface_tree(
+                    .space
+                    .elements()
+                    .flat_map(|window| {
+                        let location = state
+                            .space
+                            .element_location(window)
+                            .unwrap_or((0, 0).into());
+                        let Some(surface) = window.wl_surface() else {
+                            return Vec::new();
+                        };
+                        let surface = surface.as_ref();
+                        let mut elements = render_elements_from_surface_tree(
                             renderer,
-                            popup.wl_surface(),
-                            (location.x + popup_offset.x, location.y + popup_offset.y),
+                            surface,
+                            (location.x, location.y),
                             1.0,
                             1.0,
                             Kind::Unspecified,
                         );
-                        elements.append(&mut popup_elements);
-                    }
-                    elements
-                })
-                .collect::<Vec<WaylandSurfaceRenderElement<GlesRenderer>>>()
+                        for (popup, popup_location) in PopupManager::popups_for_surface(surface) {
+                            let popup_offset =
+                                window.geometry().loc + popup_location - popup.geometry().loc;
+                            let mut popup_elements = render_elements_from_surface_tree(
+                                renderer,
+                                popup.wl_surface(),
+                                (location.x + popup_offset.x, location.y + popup_offset.y),
+                                1.0,
+                                1.0,
+                                Kind::Unspecified,
+                            );
+                            elements.append(&mut popup_elements);
+                        }
+                        elements
+                    })
+                    .collect::<Vec<WaylandSurfaceRenderElement<GlesRenderer>>>()
             };
 
             let mut frame = renderer.render(&mut framebuffer, size, Transform::Flipped180)?;
@@ -1648,19 +1653,22 @@ fn main() -> Result<(), Box<dyn Error>> {
             frame.finish()?;
 
             if !state.session_locked {
-            for window in state.space.elements() {
-                if let Some(surface) = window.wl_surface() {
-                    let surface = surface.as_ref();
-                    let frame_time = start_time.elapsed().as_millis() as u32;
-                    send_frame_callbacks(surface, frame_time);
-                    for (popup, _) in PopupManager::popups_for_surface(surface) {
-                        send_frame_callbacks(popup.wl_surface(), frame_time);
+                for window in state.space.elements() {
+                    if let Some(surface) = window.wl_surface() {
+                        let surface = surface.as_ref();
+                        let frame_time = start_time.elapsed().as_millis() as u32;
+                        send_frame_callbacks(surface, frame_time);
+                        for (popup, _) in PopupManager::popups_for_surface(surface) {
+                            send_frame_callbacks(popup.wl_surface(), frame_time);
+                        }
                     }
                 }
-            }
             } else {
                 for lock_surface in &state.lock_surfaces {
-                    send_frame_callbacks(lock_surface.wl_surface(), start_time.elapsed().as_millis() as u32);
+                    send_frame_callbacks(
+                        lock_surface.wl_surface(),
+                        start_time.elapsed().as_millis() as u32,
+                    );
                 }
             }
 
