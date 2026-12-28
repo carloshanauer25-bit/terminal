@@ -183,7 +183,7 @@ fn execute(
         if pipeline.len() == 1 {
             let command = &pipeline[0];
             if command.stdin.is_none() && command.stdout.is_none() && command.stderr.is_none() {
-                if let Some(action) = execute_builtin(&command.arguments, previous_directory)? {
+                if let Some(action) = execute_builtin(&command.arguments, previous_directory, editor)? {
                     if matches!(action, ShellAction::Exit) {
                         return Ok(ShellAction::Exit);
                     }
@@ -270,6 +270,7 @@ fn execute(
 fn execute_builtin(
     arguments: &[String],
     previous_directory: &mut PathBuf,
+    editor: &mut Editor<ShellHelper, DefaultHistory>,
 ) -> Result<Option<ShellAction>, Box<dyn Error>> {
     let Some(command) = arguments.first().map(String::as_str) else {
         return Ok(None);
@@ -306,7 +307,7 @@ fn execute_builtin(
             let _ = std::io::stdout().flush();
         }
         "help" => print_help(),
-        "rice" => execute_rice(arguments)?,
+        "rice" => execute_rice(arguments, editor)?,
         "export" => {
             if let Some((name, value)) = arguments.get(1).and_then(|arg| arg.split_once('=')) {
                 if valid_variable_name(name) {
@@ -360,11 +361,58 @@ fn tuios_command() -> Option<PathBuf> {
     command_exists("tuios").then(|| PathBuf::from("tuios"))
 }
 
-fn execute_rice(arguments: &[String]) -> Result<(), Box<dyn Error>> {
+fn execute_rice(
+    arguments: &[String],
+    editor: &mut Editor<ShellHelper, DefaultHistory>,
+) -> Result<(), Box<dyn Error>> {
     let Some(action) = arguments.get(1).map(String::as_str) else {
-        println!("Usage: rice list | rice apply <preset-id> | rice current | rice remove");
+        println!("Usage: rice pick | rice pick | rice list | rice apply <preset-id> | rice current | rice remove");
         return Ok(());
     };
+
+    if action == "pick" {
+        let Some(directory) = rice_assets_directory() else {
+            eprintln!("Rice catalog not found. This installation may not include the offline preset pack.");
+            return Ok(());
+        };
+        let catalog: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(directory.join("catalog.json"))?)?;
+        let Some(presets) = catalog.get("presets").and_then(serde_json::Value::as_array) else {
+            eprintln!("Rice catalog is invalid: no preset list.");
+            return Ok(());
+        };
+        println!("{}", "Choose a rice".bold().cyan());
+        for (index, preset) in presets.iter().enumerate() {
+            let name = preset.get("name").and_then(serde_json::Value::as_str).unwrap_or("Unnamed");
+            let id = preset.get("id").and_then(serde_json::Value::as_str).unwrap_or("unknown");
+            let appearance = preset.get("appearance").and_then(serde_json::Value::as_str).unwrap_or("unknown");
+            println!("  {:>2}. {}  {}  [{}]", index + 1, name.bold(), id.green(), appearance);
+        }
+        let answer = match editor.readline("Apply which preset? Enter a number or ID (blank cancels): ") {
+            Ok(answer) => answer.trim().to_owned(),
+            Err(ReadlineError::Interrupted | ReadlineError::Eof) => return Ok(()),
+            Err(error) => return Err(Box::new(error)),
+        };
+        if answer.is_empty() {
+            println!("Cancelled.");
+            return Ok(());
+        }
+        let selected_id = answer.parse::<usize>().ok()
+            .and_then(|number| presets.get(number.saturating_sub(1)))
+            .and_then(|preset| preset.get("id"))
+            .and_then(serde_json::Value::as_str)
+            .or_else(|| presets.iter().find(|preset| {
+                preset.get("id").and_then(serde_json::Value::as_str) == Some(answer.as_str())
+            }).and_then(|preset| preset.get("id")).and_then(serde_json::Value::as_str));
+        let Some(selected_id) = selected_id else {
+            eprintln!("Unknown selection. Run 'rice list' to see preset IDs.");
+            return Ok(());
+        };
+        return execute_rice(
+            &["rice".to_owned(), "apply".to_owned(), selected_id.to_owned()],
+            editor,
+        );
+    }
 
     if action == "list" {
         let Some(directory) = rice_assets_directory() else {
