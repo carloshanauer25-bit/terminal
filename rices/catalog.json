@@ -1,0 +1,34 @@
+{
+  "schema_version": 1,
+  "title": "Starter Rice Gallery",
+  "description": "Curated, safe-to-apply terminal desktop looks.",
+  "presets": [
+    {
+      "id": "obsidian-minimal",
+      "name": "Obsidian Minimal",
+      "tagline": "Warm charcoal, parchment and restrained gold.",
+      "file": "obsidian.look.toml",
+      "theme": "gilt",
+      "appearance": "dark",
+      "tags": ["minimal", "warm", "dark"]
+    },
+    {
+      "id": "boreal-night",
+      "name": "Boreal Night",
+      "tagline": "Deep blue surfaces with cool mint and violet accents.",
+      "file": "boreal.look.toml",
+      "theme": "boreal",
+      "appearance": "dark",
+      "tags": ["cool", "blue", "dark"]
+    },
+    {
+      "id": "paper-mono",
+      "name": "Paper Mono",
+      "tagline": "A quiet warm-light setup with clean single-line borders.",
+      "file": "paper.look.toml",
+      "theme": "dune",
+      "appearance": "light",
+      "tags": ["light", "minimal", "warm"]
+    }
+  ]
+}
