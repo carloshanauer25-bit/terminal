@@ -2411,7 +2411,7 @@ fn handle_window_command(
             state.reflow_active_workspace();
             Ok(serde_json::json!({ "id": id, "workspace": workspace }))
         }
-        _ => Err(format("unsupported compositor command '{command}'")),
+        _ => Err(format!("unsupported compositor command '{command}'")),
     }
 }
 
