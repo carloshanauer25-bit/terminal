@@ -1,0 +1,17 @@
+look = 1
+name = "Paper Mono"
+author = "Terminal Desktop"
+requires = "0.14.0"
+
+[appearance]
+theme = "dune"
+border_style = "single"
+gap = 0
+
+[appearance.sidebar]
+row_style = "plain"
+sections = "sessions,terminals,git"
+
+[dock]
+left = ["mode", "workspaces"]
+right = ["clock", "session-controls"]
