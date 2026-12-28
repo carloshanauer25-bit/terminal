@@ -41,6 +41,24 @@ because it began as a fork of Kero (upstream commit
 application, these component-specific files must be reviewed and preserved
 too. Do not assume the root TUIOS notice alone covers every GUIOS file.
 
+
+For the native GUI client, upstream's `cmd/guios/NOTICE` separately records:
+
+- **Kero** (MIT, EGOIST) as the original GUI app codebase; preserve
+  `cmd/guios/LICENSE.kero` and its component notice if reusing this code.
+- **MyGo** (MIT, EGOIST) and **libghostty-vt** (MIT) as included/linked
+  components.
+- **JetBrains Mono Nerd Font Mono** under SIL Open Font License 1.1; preserve
+  its OFL text and font-specific notices if redistributing the font files.
+- Bundled icon sets with different terms: Framework7 Icons (MIT), Meteor
+  Icons (MIT), Octicons (MIT), Lucide (ISC), Simple Icons (CC0, while the
+  underlying brand logos remain their owners' trademarks), and Pierre Icons
+  (MIT). Preserve each set's applicable license and attribution files.
+
+These are the upstream GUIOS notice disclosures, not a completed audit of
+all GUIOS2 assets or every transitive module. We must inspect the exact GUI
+client variant and files selected for our build before shipping.
+
 ## Dependency audit still required before shipping
 
 The upstream `go.mod` contains a large direct and transitive dependency graph.
