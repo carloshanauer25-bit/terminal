@@ -19,6 +19,21 @@ impl PtySession {
         I: IntoIterator<Item = S>,
         S: AsRef<std::ffi::OsStr>,
     {
+        Self::spawn_with_env(program, args, columns, rows, &[])
+    }
+
+    /// Spawn a command with additional environment variables.
+    pub fn spawn_with_env<I, S>(
+        program: &str,
+        args: I,
+        columns: u16,
+        rows: u16,
+        environment: &[(&str, &str)],
+    ) -> io::Result<Self>
+    where
+        I: IntoIterator<Item = S>,
+        S: AsRef<std::ffi::OsStr>,
+    {
         let pty_system = native_pty_system();
         let pair = pty_system
             .openpty(PtySize {
@@ -34,6 +49,9 @@ impl PtySession {
             command.arg(arg);
         }
         command.env("TERM", "xterm-256color");
+        for (key, value) in environment {
+            command.env(key, value);
+        }
 
         let child = pair
             .slave
