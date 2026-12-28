@@ -28,6 +28,9 @@ jobs:
           ref: 82999090e0b950f1cbe608835a666e4199b97cf6
           path: upstream-tuios
 
+      - name: Validate offline rice gallery
+        run: python3 scripts/validate-rices.py
+
       - name: Set up Go
         uses: actions/setup-go@v5
         with:
@@ -54,6 +57,8 @@ jobs:
           cp target/release/terminal dist/
           cp target/release/oursh dist/
           cp dist-tuios dist/tuios
+          cp -R rices dist/rices
+          test -f dist/rices/catalog.json
           test -x dist/terminal
           test -x dist/oursh
           test -x dist/tuios
