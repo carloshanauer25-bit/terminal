@@ -28,8 +28,13 @@ jobs:
           ref: 82999090e0b950f1cbe608835a666e4199b97cf6
           path: upstream-tuios
 
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
       - name: Validate offline rice gallery
-        run: python3 scripts/validate-rices.py
+        run: python scripts/validate-rices.py
 
       - name: Set up Go
         uses: actions/setup-go@v5
