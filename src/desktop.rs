@@ -2487,6 +2487,7 @@ mod tests {
                 ..DashboardStyle::default()
             },
             scratchpad: "test note\nsecond line".to_owned(),
+            dashboard_font_file: None,
         };
 
         settings.save(&path).expect("settings should save");
