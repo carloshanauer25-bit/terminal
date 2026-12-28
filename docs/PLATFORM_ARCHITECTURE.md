@@ -1,106 +1,108 @@
-# Terminal Desktop: platform and integration architecture
+# Platform and integration architecture
+
+## Product identity
+
+"Terminal Desktop" is a temporary repository/project label. The final product name, executable naming, bundle identifier, and Homebrew formula/cask names are intentionally undecided. The product will not be named TUIOS and must not present itself as an official TUIOS release.
 
 ## Product direction
 
-Terminal Desktop uses TUIOS as its terminal-session and TUI window-management foundation instead of reimplementing terminal multiplexing, PTY ownership, terminal emulation, layouts, session persistence, and the terminal UI.
+We are building our own maintained TUIOS-based terminal environment and bundling it with the terminal emulator and shell already developed in this repository. GUIOS/GUIOS2 are not part of the product architecture.
 
-Terminal Desktop remains its own product: it owns the desktop experience, defaults, dashboard/widgets, settings experience, keybinding profile, lock-screen presentation, application integration, and platform adapters.
-
-Upstream: https://github.com/Gaurav-Gosain/tuios
-
-TUIOS is MIT-licensed. Preserve upstream copyright and license notices for all reused or modified code, and maintain a clear record of upstream version/commit and local patches.
+See [TERMINAL_HOST_INTEGRATION.md](TERMINAL_HOST_INTEGRATION.md) for the runtime model.
 
 ## Platform support policy
 
-Linux and macOS are first-class targets. Windows is experimental and is not part of the parity commitment yet.
+Linux and macOS are first-class targets and must progress together. Windows is experimental.
 
-A user-facing feature is considered complete only when:
-- it works on Linux and macOS, or
-- it has an explicitly documented platform-specific implementation that delivers equivalent user value.
+A user-facing shared feature is complete only when it works on both Linux and macOS, or when a documented platform-specific implementation provides equivalent value within that OS's constraints.
 
-Do not silently ship a Linux-only feature as universally available. CI must build and test both Linux and macOS for shared code and platform adapters.
+## Shared engine and product layer
 
-### Shared across Linux and macOS
+The maintained TUIOS derivative owns:
+- terminal sessions and PTY lifecycle;
+- terminal emulation and rendering inside TUIOS;
+- panes, workspaces, layouts, session persistence;
+- terminal-native interaction and keybindings.
 
-The following should use the same TUIOS-backed implementation and product-level behavior wherever possible:
-- terminal sessions, panes, workspaces, layouts and persistence;
-- terminal rendering and keyboard/mouse interaction;
-- Terminal Desktop keybinding defaults and remapping;
-- settings model, configuration format, themes and customization;
-- dashboard/widget definitions, ordering, visibility and preferences;
-- command palette, launcher model and app metadata;
-- lock-state model, timeout policy and lock-screen UI where supported by the host security model.
+Our product layer owns:
+- product defaults and visual identity;
+- settings model and configuration experience;
+- themes and customization;
+- dashboard and widgets;
+- app launcher and GUI application integration;
+- product-level lock-screen presentation and platform security handoff.
 
-Shared configuration must be portable between Linux and macOS. Platform-specific settings belong in clearly named platform sections and must not invalidate the shared configuration.
+Our existing Rust terminal host owns the native terminal window, outer PTY, rendering surface, input events, and launches the bundled TUIOS client. The bundled `oursh` is the default shell for TUIOS panes through the inherited `SHELL` environment variable.
 
-### Linux platform adapter
+## Runtime topology
 
-Linux uses Smithay for the Wayland compositor and native desktop integration. This adapter owns:
+```text
+Standalone application
+└── Native terminal host (our Rust terminal emulator)
+    └── Outer PTY
+        └── Our TUIOS-based client
+            └── TUIOS daemon / session manager
+                ├── Pane PTY -> bundled oursh
+                ├── Pane PTY -> bundled oursh
+                └── Additional panes / workspaces
+
+Kitty distribution
+└── Kitty terminal
+    └── Same TUIOS-based client and shared configuration
+        └── TUIOS daemon / session manager
+            └── Pane PTYs -> bundled oursh (or configured shell)
+```
+
+The outer terminal host is not a second desktop shell. It is the terminal surface in which our TUIOS client runs. TUIOS remains responsible for its own terminal panes and session lifecycle.
+
+## Linux platform adapter
+
+Linux uses the existing Smithay/Wayland integration prototype for native GUI applications and compositor-level window management:
 - Wayland and XWayland clients;
-- compositor window lifecycle, stacking, focus and workspace integration;
-- layer-shell/background placement for the dashboard and widgets;
-- session-lock protocol integration and Linux authentication handoff;
-- Linux application discovery and launching.
+- native window lifecycle, focus, stacking and workspaces;
+- dashboard/background surfaces and widget placement;
+- Linux lock/authentication integration;
+- Linux app discovery and launch.
 
-TUIOS remains the terminal/session engine. It is integrated with the compositor through a defined bridge rather than embedding Smithay into TUIOS.
+TUIOS manages terminal panes and sessions inside the terminal host. Smithay manages native GUI windows at the OS desktop layer. These are complementary layers, not competing terminal window managers.
 
-### macOS platform adapter
+## macOS platform adapter
 
-macOS does not use Smithay or Wayland. It uses a native macOS host/window integration layer while sharing the TUIOS session engine and Terminal Desktop product behavior.
+macOS uses a native host/window integration layer; Smithay and Wayland are Linux-only:
+- native app and window lifecycle;
+- native GUI app launching and focus integration;
+- secure lock/authentication through macOS system facilities;
+- same shared TUIOS engine, shell, settings, themes, and terminal experience.
 
-The macOS adapter owns:
-- native app/window lifecycle and focus integration;
-- native application discovery and launching;
-- macOS secure lock/authentication integration, respecting system security APIs;
-- native window presentation for GUI apps.
+## TUIOS source strategy
 
-The same dashboard, settings, themes, keybinding profile, terminal sessions and widgets should be available. Where macOS window-management APIs differ from Linux, expose equivalent actions where the OS permits them and document unavoidable differences.
+The compatibility baseline is upstream TUIOS commit `82999090e0b950f1cbe608835a666e4199b97cf6`, licensed under MIT.
 
-## Integration architecture
+Maintain our derivative as a clear, reviewable patch set against that baseline, then establish an owned fork/repository when the source-maintenance workflow is ready. Do not silently treat a temporary upstream checkout as our own fork. Prefer narrow changes and preserve all upstream and third-party notices. GUIOS and GUIOS2 are explicitly excluded.
 
-Keep the boundary explicit:
+## Distribution modes
 
-1. **TUIOS core** — upstream terminal sessions, PTYs, terminal emulation, panes, workspaces and terminal rendering.
-2. **Terminal Desktop product layer** — shared defaults, settings schema, keybinding profile, widgets, dashboard model, launcher model and product-specific UI.
-3. **Platform adapters** — Linux/Smithay and macOS/native window integration.
-4. **Bridge** — a narrow, versioned interface for session/window metadata, lifecycle commands, focus, geometry and events. Prefer TUIOS's supported daemon/client protocols over private in-process coupling.
+- **Standalone:** bundle our terminal host, our TUIOS-based CLI, and our shell as sibling executables. The host automatically starts TUIOS when the bundled binary is present.
+- **Kitty:** run the same TUIOS-based CLI inside Kitty, without launching our native terminal host.
+- Shared settings and session behavior should remain consistent across both modes.
 
-Do not fork large parts of TUIOS without a concrete requirement. Prefer upstream APIs/configuration and small, reviewable patches. Keep local changes isolated so upstream updates remain practical.
+The current terminal host supports xterm-256color and true color. Kitty graphics protocol support is not yet complete; image-heavy TUIOS features must use text fallbacks until the host implements the required protocol behavior.
 
-## Migration plan
+## Validation
 
-### Phase 0 — architecture and compatibility spike
-- Pin an upstream TUIOS release/commit and record its license/notice.
-- Build TUIOS on Linux and macOS in CI.
-- Verify the supported daemon/client protocol and the GUI bridge.
-- Prototype one TUIOS session inside the Terminal Desktop Linux compositor and launch one ordinary GUI application above it.
-- Prototype the same TUIOS session and Terminal Desktop controls on macOS using the native host adapter.
-- Do not replace the existing implementation until both platform paths have a credible integration route.
+CI builds and tests the TUIOS CLI and builds the terminal host plus shell on Ubuntu and macOS. This proves compile compatibility only. Interactive testing is still required for:
+- startup and shutdown behavior;
+- PTY output, input and resizing;
+- keyboard and mouse reporting;
+- shell selection and login behavior;
+- terminal capability negotiation, clipboard, OSC and Kitty graphics;
+- daemon persistence and reconnect behavior.
 
-### Phase 1 — shared TUIOS foundation
-- Add TUIOS as a pinned dependency/submodule/vendor integration, choosing the least invasive maintainable option after the spike.
-- Make Terminal Desktop's launch/session lifecycle use TUIOS.
-- Preserve a small compatibility layer for existing app launch and compositor control.
-- Add Linux and macOS CI jobs.
+## Definition of done for platform parity
 
-### Phase 2 — shared product experience
-- Move settings and keybinding defaults to a shared, portable configuration model.
-- Implement the Terminal Desktop dashboard/widgets as a shared product layer.
-- Add product themes, customization and launcher behavior.
-- Keep widgets behind application windows on Linux; use the equivalent background surface on macOS.
-
-### Phase 3 — platform-native integration
-- Linux: harden Smithay, XWayland, layer-shell, GUI app compatibility, session lock and input/clipboard behavior.
-- macOS: implement native window integration, application lifecycle and secure lock behavior.
-- Track parity explicitly; Windows remains experimental until separately prioritized.
-
-## Definition of done for parity
-
-Every feature PR must identify:
-- shared behavior and shared implementation;
-- Linux-specific adapter work;
-- macOS-specific adapter work;
-- tests/build coverage on both platforms;
-- any justified platform limitation and the equivalent behavior provided.
-
-A feature must not be marked complete while one first-class platform is silently missing it.
+Every shared feature change identifies:
+- shared engine/product behavior;
+- Linux adapter work;
+- macOS adapter work;
+- tests/build coverage on both;
+- any unavoidable OS-specific limitation and its equivalent behavior.
