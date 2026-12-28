@@ -1,0 +1,42 @@
+look = 1
+name = "Everforest"
+author = "Terminal Desktop"
+requires = "0.14.0"
+
+[appearance]
+theme = "look-everforest"
+border_style = "rounded"
+gap = 1
+
+[appearance.sidebar]
+row_style = "pill"
+sections = "sessions,terminals,git"
+
+[dock]
+left = ["mode", "workspaces"]
+right = ["clock", "session-controls"]
+
+[theme]
+id = "everforest"
+display_name = "Everforest"
+base = "boreal"
+dark = true
+bg = "#2d353b"
+fg = "#d3c6aa"
+cursor = "#d3c6aa"
+black = "#2d353b"
+red = "#e67e80"
+green = "#a7c080"
+yellow = "#dbbc7f"
+blue = "#7fbbb3"
+purple = "#d699b6"
+cyan = "#83c092"
+white = "#d3c6aa"
+
+[theme.chrome]
+accent = "#a7c080"
+accent_bright = "#83c092"
+success = "#a7c080"
+warning = "#dbbc7f"
+error = "#e67e80"
+info = "#7fbbb3"
