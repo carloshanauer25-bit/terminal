@@ -1,0 +1,42 @@
+look = 1
+name = "Nord Frost"
+author = "Terminal Desktop"
+requires = "0.14.0"
+
+[appearance]
+theme = "look-nord-frost"
+border_style = "single"
+gap = 1
+
+[appearance.sidebar]
+row_style = "plain"
+sections = "sessions,terminals,git"
+
+[dock]
+left = ["mode", "workspaces"]
+right = ["clock", "session-controls"]
+
+[theme]
+id = "nord-frost"
+display_name = "Nord Frost"
+base = "fjord"
+dark = true
+bg = "#2e3440"
+fg = "#eceff4"
+cursor = "#eceff4"
+black = "#2e3440"
+red = "#bf616a"
+green = "#a3be8c"
+yellow = "#ebcb8b"
+blue = "#81a1c1"
+purple = "#b48ead"
+cyan = "#8fbcbb"
+white = "#e5e9f0"
+
+[theme.chrome]
+accent = "#88c0d0"
+accent_bright = "#8fbcbb"
+success = "#a3be8c"
+warning = "#ebcb8b"
+error = "#bf616a"
+info = "#81a1c1"
