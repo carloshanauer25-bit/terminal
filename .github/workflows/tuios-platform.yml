@@ -56,7 +56,7 @@ jobs:
           go build -o ../dist-tuios ./cmd/tuios
 
       - name: Build our terminal host and bundled shell
-        run: cargo build --release --bin terminal --bin oursh
+        run: cargo build --release --bin terminal --bin oursh --bin rice-gallery
 
       - name: Assemble the standalone application payload
         shell: bash
@@ -64,11 +64,13 @@ jobs:
           mkdir -p dist
           cp target/release/terminal dist/
           cp target/release/oursh dist/
+          cp target/release/rice-gallery dist/
           cp dist-tuios dist/tuios
           cp -R rices dist/rices
           test -f dist/rices/catalog.json
           test -x dist/terminal
           test -x dist/oursh
+          test -x dist/rice-gallery
           test -x dist/tuios
 
       - name: Upload standalone payload
