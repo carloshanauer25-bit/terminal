@@ -25,6 +25,10 @@ path = "src/desktop_main.rs"
 name = "terminal-settings"
 path = "src/settings_main.rs"
 
+[[bin]]
+name = "rice-gallery"
+path = "src/rice_gallery_main.rs"
+
 [dependencies]
 vte = "0.15"
 portable-pty = "0.9"

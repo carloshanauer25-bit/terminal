@@ -1,0 +1,42 @@
+look = 1
+name = "High Contrast Light"
+author = "Terminal Desktop"
+requires = "0.14.0"
+
+[appearance]
+theme = "look-high-contrast-light"
+border_style = "double"
+gap = 1
+
+[appearance.sidebar]
+row_style = "plain"
+sections = "sessions,terminals,git"
+
+[dock]
+left = ["mode", "workspaces"]
+right = ["clock", "session-controls"]
+
+[theme]
+id = "high-contrast-light"
+display_name = "High Contrast Light"
+base = "high_contrast_light"
+dark = false
+bg = "#ffffff"
+fg = "#111111"
+cursor = "#111111"
+black = "#ffffff"
+red = "#b00020"
+green = "#006b35"
+yellow = "#7a5200"
+blue = "#0047ab"
+purple = "#6a1b9a"
+cyan = "#006b75"
+white = "#222222"
+
+[theme.chrome]
+accent = "#0047ab"
+accent_bright = "#006b75"
+success = "#006b35"
+warning = "#7a5200"
+error = "#b00020"
+info = "#0047ab"

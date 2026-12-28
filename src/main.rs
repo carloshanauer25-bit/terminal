@@ -277,6 +277,23 @@ fn bundled_tuios() -> Option<std::path::PathBuf> {
 }
 
 fn load_font() -> Result<Font, Box<dyn Error>> {
+    let mut configured = std::env::var_os("TERMINAL_FONT_FILE").map(std::path::PathBuf::from);
+    if configured.is_none() {
+        let root = std::env::var_os("XDG_CONFIG_HOME").map(std::path::PathBuf::from)
+            .or_else(|| std::env::var_os("HOME").map(|home| std::path::PathBuf::from(home).join(".config")));
+        if let Some(root) = root {
+            if let Ok(settings) = fs::read_to_string(root.join("terminal-desktop/settings.conf")) {
+                configured = settings.lines().find_map(|line| line.strip_prefix("terminal_font_file=").map(std::path::PathBuf::from));
+            }
+        }
+    }
+    if let Some(path) = configured {
+        if path.is_file() {
+            let bytes = fs::read(&path)?;
+            return Font::from_bytes(bytes, FontSettings::default())
+                .map_err(|error| format!("could not load configured font {}: {error}", path.display()).into());
+        }
+    }
     for path in font_candidates() {
         if Path::new(path).exists() {
             let bytes = fs::read(path)?;

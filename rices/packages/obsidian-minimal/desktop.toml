@@ -1,0 +1,11 @@
+[desktop]
+workspace_count = 4
+
+[dashboard]
+columns = 4
+font = "DejaVu Sans Mono"
+font_size = 13
+accent = "#d6ad65"
+text = "#e7ecf5"
+panel = "#171923"
+border = "#343b4b"

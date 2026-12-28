@@ -1,5 +1,5 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "title": "Terminal Rice Gallery",
   "description": "Curated offline-ready terminal desktop looks. Presets change supported appearance settings and bundled theme colors.",
   "presets": [
@@ -15,7 +15,8 @@
         "warm",
         "dark"
       ],
-      "accent": "#d6ad65"
+      "accent": "#d6ad65",
+      "package": "packages/obsidian-minimal"
     },
     {
       "id": "boreal-night",
@@ -29,7 +30,8 @@
         "blue",
         "dark"
       ],
-      "accent": "#8fceb8"
+      "accent": "#8fceb8",
+      "package": "packages/boreal-night"
     },
     {
       "id": "paper-mono",
@@ -43,7 +45,8 @@
         "minimal",
         "warm"
       ],
-      "accent": "#b46b48"
+      "accent": "#b46b48",
+      "package": "packages/paper-mono"
     },
     {
       "id": "tokyo-night",
@@ -57,7 +60,8 @@
         "curated",
         "boreal"
       ],
-      "accent": "#7aa2f7"
+      "accent": "#7aa2f7",
+      "package": "packages/tokyo-night"
     },
     {
       "id": "catppuccin-mocha",
@@ -71,7 +75,8 @@
         "curated",
         "plum"
       ],
-      "accent": "#cba6f7"
+      "accent": "#cba6f7",
+      "package": "packages/catppuccin-mocha"
     },
     {
       "id": "catppuccin-latte",
@@ -85,7 +90,8 @@
         "curated",
         "dune"
       ],
-      "accent": "#1e66f5"
+      "accent": "#1e66f5",
+      "package": "packages/catppuccin-latte"
     },
     {
       "id": "dracula",
@@ -99,7 +105,8 @@
         "curated",
         "plum"
       ],
-      "accent": "#bd93f9"
+      "accent": "#bd93f9",
+      "package": "packages/dracula"
     },
     {
       "id": "nord-frost",
@@ -113,7 +120,8 @@
         "curated",
         "fjord"
       ],
-      "accent": "#88c0d0"
+      "accent": "#88c0d0",
+      "package": "packages/nord-frost"
     },
     {
       "id": "gruvbox-dark",
@@ -127,7 +135,8 @@
         "curated",
         "ember"
       ],
-      "accent": "#fabd2f"
+      "accent": "#fabd2f",
+      "package": "packages/gruvbox-dark"
     },
     {
       "id": "gruvbox-light",
@@ -141,7 +150,8 @@
         "curated",
         "dune"
       ],
-      "accent": "#af3a03"
+      "accent": "#af3a03",
+      "package": "packages/gruvbox-light"
     },
     {
       "id": "everforest",
@@ -155,7 +165,8 @@
         "curated",
         "boreal"
       ],
-      "accent": "#a7c080"
+      "accent": "#a7c080",
+      "package": "packages/everforest"
     },
     {
       "id": "rose-pine",
@@ -169,7 +180,8 @@
         "curated",
         "plum"
       ],
-      "accent": "#c4a7e7"
+      "accent": "#c4a7e7",
+      "package": "packages/rose-pine"
     },
     {
       "id": "solarized-dark",
@@ -183,7 +195,8 @@
         "curated",
         "boreal"
       ],
-      "accent": "#268bd2"
+      "accent": "#268bd2",
+      "package": "packages/solarized-dark"
     },
     {
       "id": "solarized-light",
@@ -197,7 +210,8 @@
         "curated",
         "dune"
       ],
-      "accent": "#268bd2"
+      "accent": "#268bd2",
+      "package": "packages/solarized-light"
     },
     {
       "id": "monokai-pro",
@@ -211,7 +225,8 @@
         "curated",
         "ember"
       ],
-      "accent": "#ffd866"
+      "accent": "#ffd866",
+      "package": "packages/monokai-pro"
     },
     {
       "id": "synthwave-84",
@@ -225,7 +240,8 @@
         "curated",
         "plum"
       ],
-      "accent": "#ff7edb"
+      "accent": "#ff7edb",
+      "package": "packages/synthwave-84"
     },
     {
       "id": "midnight-sakura",
@@ -239,7 +255,8 @@
         "curated",
         "boreal"
       ],
-      "accent": "#f2a2c0"
+      "accent": "#f2a2c0",
+      "package": "packages/midnight-sakura"
     },
     {
       "id": "forest-terminal",
@@ -253,7 +270,8 @@
         "curated",
         "boreal"
       ],
-      "accent": "#8fbc8f"
+      "accent": "#8fbc8f",
+      "package": "packages/forest-terminal"
     },
     {
       "id": "amber-crt",
@@ -267,7 +285,8 @@
         "retro",
         "ember"
       ],
-      "accent": "#ffb000"
+      "accent": "#ffb000",
+      "package": "packages/amber-crt"
     },
     {
       "id": "high-contrast-dark",
@@ -281,7 +300,8 @@
         "accessibility",
         "high-contrast"
       ],
-      "accent": "#00d7ff"
+      "accent": "#00d7ff",
+      "package": "packages/high-contrast-dark"
     },
     {
       "id": "high-contrast-light",
@@ -295,7 +315,8 @@
         "accessibility",
         "high-contrast"
       ],
-      "accent": "#0047ab"
+      "accent": "#0047ab",
+      "package": "packages/high-contrast-light"
     }
   ]
 }

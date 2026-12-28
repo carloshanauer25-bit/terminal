@@ -1,0 +1,42 @@
+look = 1
+name = "Forest Terminal"
+author = "Terminal Desktop"
+requires = "0.14.0"
+
+[appearance]
+theme = "look-forest-terminal"
+border_style = "single"
+gap = 1
+
+[appearance.sidebar]
+row_style = "plain"
+sections = "sessions,terminals,git"
+
+[dock]
+left = ["mode", "workspaces"]
+right = ["clock", "session-controls"]
+
+[theme]
+id = "forest-terminal"
+display_name = "Forest Terminal"
+base = "boreal"
+dark = true
+bg = "#17231d"
+fg = "#dce8d8"
+cursor = "#dce8d8"
+black = "#17231d"
+red = "#d97979"
+green = "#8fbc8f"
+yellow = "#d6bd75"
+blue = "#82a8a0"
+purple = "#b49ac7"
+cyan = "#83c5b7"
+white = "#dce8d8"
+
+[theme.chrome]
+accent = "#8fbc8f"
+accent_bright = "#83c5b7"
+success = "#8fbc8f"
+warning = "#d6bd75"
+error = "#d97979"
+info = "#82a8a0"

@@ -183,7 +183,9 @@ fn execute(
         if pipeline.len() == 1 {
             let command = &pipeline[0];
             if command.stdin.is_none() && command.stdout.is_none() && command.stderr.is_none() {
-                if let Some(action) = execute_builtin(&command.arguments, previous_directory, editor)? {
+                if let Some(action) =
+                    execute_builtin(&command.arguments, previous_directory, editor)?
+                {
                     if matches!(action, ShellAction::Exit) {
                         return Ok(ShellAction::Exit);
                     }
@@ -372,6 +374,15 @@ fn execute_rice(
         return Ok(());
     };
 
+    if action == "gallery" || action == "pick" {
+        let gallery = env::current_exe().ok().and_then(|p| p.parent().map(Path::to_path_buf))
+            .map(|d| { #[cfg(target_os = "windows")] let n = "rice-gallery.exe"; #[cfg(not(target_os = "windows"))] let n = "rice-gallery"; d.join(n) })
+            .filter(|p| p.is_file()).unwrap_or_else(|| PathBuf::from("rice-gallery"));
+        let status = Command::new(gallery).status()?;
+        if !status.success() { eprintln!("Rice Gallery exited with an error."); }
+        return Ok(());
+    }
+
     if action == "pick" {
         let Some(directory) = rice_assets_directory() else {
             eprintln!(
@@ -407,13 +418,12 @@ fn execute_rice(
                 appearance
             );
         }
-        let answer = match editor
-            .readline("Apply which preset? Enter a number or ID (blank cancels): ")
-        {
-            Ok(answer) => answer.trim().to_owned(),
-            Err(ReadlineError::Interrupted | ReadlineError::Eof) => return Ok(()),
-            Err(error) => return Err(Box::new(error)),
-        };
+        let answer =
+            match editor.readline("Apply which preset? Enter a number or ID (blank cancels): ") {
+                Ok(answer) => answer.trim().to_owned(),
+                Err(ReadlineError::Interrupted | ReadlineError::Eof) => return Ok(()),
+                Err(error) => return Err(Box::new(error)),
+            };
         if answer.is_empty() {
             println!("Cancelled.");
             return Ok(());
@@ -1106,7 +1116,7 @@ fn print_help() {
         "clear".green(),
         "export NAME=value".green(),
         "help".green(),
-        "rice pick".green(),
+        "rice gallery".green(),
         "exit".green(),
         "Other commands are launched as external programs."
     );
@@ -1145,10 +1155,7 @@ mod tests {
             let id = preset["id"].as_str().expect("preset id");
             let file = preset["file"].as_str().expect("preset file");
             assert!(ids.insert(id), "duplicate rice id: {id}");
-            assert!(
-                directory.join(file).is_file(),
-                "missing rice file: {file}"
-            );
+            assert!(directory.join(file).is_file(), "missing rice file: {file}");
         }
     }
 

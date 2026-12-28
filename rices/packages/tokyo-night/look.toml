@@ -1,0 +1,42 @@
+look = 1
+name = "Tokyo Night"
+author = "Terminal Desktop"
+requires = "0.14.0"
+
+[appearance]
+theme = "look-tokyo-night"
+border_style = "rounded"
+gap = 1
+
+[appearance.sidebar]
+row_style = "pill"
+sections = "sessions,terminals,git"
+
+[dock]
+left = ["mode", "workspaces"]
+right = ["clock", "session-controls"]
+
+[theme]
+id = "tokyo-night"
+display_name = "Tokyo Night"
+base = "boreal"
+dark = true
+bg = "#1a1b2e"
+fg = "#c0caf5"
+cursor = "#c0caf5"
+black = "#1a1b2e"
+red = "#f7768e"
+green = "#9ece6a"
+yellow = "#e0af68"
+blue = "#7aa2f7"
+purple = "#bb9af7"
+cyan = "#7dcfff"
+white = "#a9b1d6"
+
+[theme.chrome]
+accent = "#7aa2f7"
+accent_bright = "#7dcfff"
+success = "#9ece6a"
+warning = "#e0af68"
+error = "#f7768e"
+info = "#7aa2f7"

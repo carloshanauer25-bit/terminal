@@ -1,0 +1,42 @@
+look = 1
+name = "High Contrast Dark"
+author = "Terminal Desktop"
+requires = "0.14.0"
+
+[appearance]
+theme = "look-high-contrast-dark"
+border_style = "double"
+gap = 1
+
+[appearance.sidebar]
+row_style = "plain"
+sections = "sessions,terminals,git"
+
+[dock]
+left = ["mode", "workspaces"]
+right = ["clock", "session-controls"]
+
+[theme]
+id = "high-contrast-dark"
+display_name = "High Contrast Dark"
+base = "high_contrast_dark"
+dark = true
+bg = "#000000"
+fg = "#ffffff"
+cursor = "#ffffff"
+black = "#000000"
+red = "#ff5555"
+green = "#00ff87"
+yellow = "#ffff00"
+blue = "#55aaff"
+purple = "#ff77ff"
+cyan = "#00ffff"
+white = "#ffffff"
+
+[theme.chrome]
+accent = "#00d7ff"
+accent_bright = "#00ffff"
+success = "#00ff87"
+warning = "#ffff00"
+error = "#ff5555"
+info = "#55aaff"
