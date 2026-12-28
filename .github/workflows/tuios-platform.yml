@@ -1,4 +1,4 @@
-name: TUIOS platform compatibility
+name: TUIOS + terminal bundle
 
 on:
   push:
@@ -10,35 +10,57 @@ permissions:
   contents: read
 
 jobs:
-  tuios-core:
-    name: TUIOS core (${{ matrix.os }})
+  bundle:
+    name: Bundle (${{ matrix.os }})
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest]
     runs-on: ${{ matrix.os }}
     steps:
-      - name: Check out pinned TUIOS upstream
+      - name: Check out Terminal Desktop
+        uses: actions/checkout@v4
+
+      - name: Check out pinned TUIOS base
         uses: actions/checkout@v4
         with:
           repository: Gaurav-Gosain/tuios
           ref: 82999090e0b950f1cbe608835a666e4199b97cf6
           path: upstream-tuios
 
-      - name: Set up Go from upstream go.mod
+      - name: Set up Go
         uses: actions/setup-go@v5
         with:
           go-version-file: upstream-tuios/go.mod
           cache: true
           cache-dependency-path: upstream-tuios/go.sum
 
-      - name: Test shared TUIOS code
-        working-directory: upstream-tuios
-        run: go test ./...
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
 
-      - name: Build TUIOS CLI and native GUI clients
+      - name: Test and build the TUIOS terminal engine
         working-directory: upstream-tuios
         run: |
-          go build ./cmd/tuios
-          go build ./cmd/guios
-          go build ./cmd/guios2
+          go test ./...
+          go build -o ../dist-tuios ./cmd/tuios
+
+      - name: Build our terminal host and bundled shell
+        run: cargo build --release --bin terminal --bin oursh
+
+      - name: Assemble the standalone application payload
+        shell: bash
+        run: |
+          mkdir -p dist
+          cp target/release/terminal dist/
+          cp target/release/oursh dist/
+          cp dist-tuios dist/tuios
+          test -x dist/terminal
+          test -x dist/oursh
+          test -x dist/tuios
+
+      - name: Upload standalone payload
+        uses: actions/upload-artifact@v4
+        with:
+          name: terminal-tuios-${{ runner.os }}-${{ runner.arch }}
+          path: dist/
+          if-no-files-found: error
