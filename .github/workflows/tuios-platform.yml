@@ -36,6 +36,9 @@ jobs:
         working-directory: upstream-tuios
         run: go test ./...
 
-      - name: Build TUIOS CLI
+      - name: Build TUIOS CLI and native GUI clients
         working-directory: upstream-tuios
-        run: go build ./cmd/tuios
+        run: |
+          go build ./cmd/tuios
+          go build ./cmd/guios
+          go build ./cmd/guios2
