@@ -29,12 +29,14 @@ Each bundled look includes a theme palette and chrome accent where applicable, p
 The bundled `oursh` shell exposes a small command:
 
 ```sh
+rice pick
 rice list
 rice apply tokyo-night
 rice current
 rice remove
 ```
 
+- `rice pick` shows a numbered interactive list and lets the user choose by number or ID.
 - `rice list` reads the local catalog.
 - `rice apply <id>` passes the selected bundled look file to TUIOS's native `look apply` flow.
 - `rice current` delegates to `tuios look show`.
