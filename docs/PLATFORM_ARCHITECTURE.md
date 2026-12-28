@@ -8,7 +8,7 @@
 
 We are building our own maintained TUIOS-based terminal environment and bundling it with the terminal emulator and shell already developed in this repository. GUIOS/GUIOS2 are not part of the product architecture.
 
-See [TERMINAL_HOST_INTEGRATION.md](TERMINAL_HOST_INTEGRATION.md) for the runtime model.
+See [TERMINAL_HOST_INTEGRATION.md](TERMINAL_HOST_INTEGRATION.md) for the runtime model and [RICE_GALLERY.md](RICE_GALLERY.md) for the preset appearance system.
 
 ## Platform support policy
 
@@ -27,7 +27,7 @@ The maintained TUIOS derivative owns:
 Our product layer owns:
 - product defaults and visual identity;
 - settings model and configuration experience;
-- themes and customization;
+- themes, customization, and the Rice Gallery;
 - dashboard and widgets;
 - app launcher and GUI application integration;
 - product-level lock-screen presentation and platform security handoff.
