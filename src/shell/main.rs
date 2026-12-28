@@ -983,7 +983,7 @@ fn print_banner() {
 
 fn print_help() {
     println!(
-        "{}\n  {}  {}  {}\n  {}  {}  {}\n  {}\n",
+        "{}\n  {}  {}  {}\n  {}  {}  {}\n  {}\n  {}\n",
         "Built-ins".bold().cyan(),
         "cd [dir]".green(),
         "pwd".green(),
