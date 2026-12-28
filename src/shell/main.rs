@@ -366,7 +366,7 @@ fn execute_rice(
     editor: &mut Editor<ShellHelper, DefaultHistory>,
 ) -> Result<(), Box<dyn Error>> {
     let Some(action) = arguments.get(1).map(String::as_str) else {
-        println!("Usage: rice pick | rice pick | rice list | rice apply <preset-id> | rice current | rice remove");
+        println!("Usage: rice pick | rice list | rice apply <preset-id> | rice current | rice remove");
         return Ok(());
     };
 
@@ -398,7 +398,7 @@ fn execute_rice(
             return Ok(());
         }
         let selected_id = answer.parse::<usize>().ok()
-            .and_then(|number| presets.get(number.saturating_sub(1)))
+            .and_then(|number| presets.get(number.checked_sub(1)?))
             .and_then(|preset| preset.get("id"))
             .and_then(serde_json::Value::as_str)
             .or_else(|| presets.iter().find(|preset| {
@@ -488,7 +488,7 @@ fn execute_rice(
                 eprintln!("Could not remove the active look.");
             }
         }
-        _ => println!("Usage: rice list | rice apply <preset-id> | rice current | rice remove"),
+        _ => println!("Usage: rice pick | rice list | rice apply <preset-id> | rice current | rice remove"),
     }
     Ok(())
 }
@@ -1038,7 +1038,7 @@ fn print_help() {
         "clear".green(),
         "export NAME=value".green(),
         "help".green(),
-        "rice ...".green(),
+        "rice pick".green(),
         "exit".green(),
         "Other commands are launched as external programs."
     );
