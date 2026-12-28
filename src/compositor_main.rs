@@ -1609,9 +1609,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                                 "toggle_layout" => serde_json::json!({}),
                                 _ => serde_json::json!({ "id": id }),
                             };
-                            if command == "workspace"
-                                || command == "toggle_layout"
-                                || id.is_some()
+                            if command == "workspace" || command == "toggle_layout" || id.is_some()
                             {
                                 if let Err(error) =
                                     handle_window_command(&command, &request, &mut state, &keyboard)
