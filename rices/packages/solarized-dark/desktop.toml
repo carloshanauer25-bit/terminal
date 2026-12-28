@@ -3,7 +3,7 @@ workspace_count = 4
 
 [dashboard]
 columns = 4
-font = "DejaVu Sans Mono"
+font = "mono"
 font_size = 13
 accent = "#268bd2"
 text = "#e7ecf5"
