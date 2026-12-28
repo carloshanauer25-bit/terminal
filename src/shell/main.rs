@@ -375,11 +375,22 @@ fn execute_rice(
     };
 
     if action == "gallery" || action == "pick" {
-        let gallery = env::current_exe().ok().and_then(|p| p.parent().map(Path::to_path_buf))
-            .map(|d| { #[cfg(target_os = "windows")] let n = "rice-gallery.exe"; #[cfg(not(target_os = "windows"))] let n = "rice-gallery"; d.join(n) })
-            .filter(|p| p.is_file()).unwrap_or_else(|| PathBuf::from("rice-gallery"));
+        let gallery = env::current_exe()
+            .ok()
+            .and_then(|p| p.parent().map(Path::to_path_buf))
+            .map(|d| {
+                #[cfg(target_os = "windows")]
+                let n = "rice-gallery.exe";
+                #[cfg(not(target_os = "windows"))]
+                let n = "rice-gallery";
+                d.join(n)
+            })
+            .filter(|p| p.is_file())
+            .unwrap_or_else(|| PathBuf::from("rice-gallery"));
         let status = Command::new(gallery).status()?;
-        if !status.success() { eprintln!("Rice Gallery exited with an error."); }
+        if !status.success() {
+            eprintln!("Rice Gallery exited with an error.");
+        }
         return Ok(());
     }
 
