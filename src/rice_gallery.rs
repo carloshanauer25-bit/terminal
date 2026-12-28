@@ -8,7 +8,16 @@ impl Drop for Raw{fn drop(&mut self){#[cfg(unix)]OLD.with(|v|if let Some(o)=v.bo
 #[derive(Clone)]struct Rice{id:String,name:String,desc:String,appearance:String,accent:String,dir:PathBuf,m:Value}
 fn cfg()->PathBuf{env::var_os("XDG_CONFIG_HOME").map(PathBuf::from).or_else(||env::var_os("HOME").map(|p|PathBuf::from(p).join(".config"))).unwrap_or_else(||".config".into()).join("terminal-desktop")}
 fn data()->PathBuf{env::var_os("XDG_DATA_HOME").map(PathBuf::from).or_else(||env::var_os("HOME").map(|p|PathBuf::from(p).join(".local/share"))).unwrap_or_else(||".local/share".into()).join("terminal-desktop")}
-fn root()->PathBuf{env::var_os("TERMINAL_RICE_DIR").map(PathBuf::from).or_else(||env::current_exe().ok().and_then(|p|p.parent().map(|p|p.join("rices"))).filter(|p|p.join("catalog.json").is_file())).unwrap_or_else(||"rices".into())}
+fn root()->PathBuf{
+    if let Some(path)=env::var_os("TERMINAL_RICE_DIR"){return path.into();}
+    let mut candidates=Vec::new();
+    if let Some(dir)=env::current_exe().ok().and_then(|p|p.parent().map(Path::to_path_buf)){
+        candidates.push(dir.join("rices"));
+        candidates.push(dir.join("../share/terminal/rices"));
+    }
+    if let Ok(dir)=env::current_dir(){candidates.push(dir.join("rices"));}
+    candidates.into_iter().find(|p|p.join("catalog.json").is_file()).unwrap_or_else(||"rices".into())
+}
 fn err(s:impl std::fmt::Display)->io::Error{io::Error::new(io::ErrorKind::InvalidData,s.to_string())}
 fn valid(s:&str)->bool{!s.is_empty()&&s.len()<65&&s.chars().all(|c|c.is_ascii_lowercase()||c.is_ascii_digit()||c=='-')}
 fn manifest(d:&Path)->io::Result<Value>{let m:Value=serde_json::from_slice(&fs::read(d.join("manifest.json"))?).map_err(err)?;if m["package_version"].as_u64()!=Some(1)||!valid(m["id"].as_str().unwrap_or(""))||!d.join("look.toml").is_file(){return Err(err("invalid rice package"));}Ok(m)}
