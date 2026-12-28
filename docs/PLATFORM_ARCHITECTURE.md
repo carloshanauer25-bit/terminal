@@ -8,7 +8,7 @@
 
 We are building our own maintained TUIOS-based terminal environment and bundling it with the terminal emulator and shell already developed in this repository. GUIOS/GUIOS2 are not part of the product architecture.
 
-See [TERMINAL_HOST_INTEGRATION.md](TERMINAL_HOST_INTEGRATION.md) for the runtime model and [RICE_GALLERY.md](RICE_GALLERY.md) for the preset appearance system.
+See [TERMINAL_HOST_INTEGRATION.md](TERMINAL_HOST_INTEGRATION.md) for the runtime model and [RICE_GALLERY.md](RICE_GALLERY.md) for the preset appearance system. The current bundled collection contains 21 offline-ready looks, and `oursh` provides `rice list`, `rice apply <id>`, `rice current`, and `rice remove` commands. The in-app Gallery UI and real preview capture remain follow-up work.
 
 ## Platform support policy
 
