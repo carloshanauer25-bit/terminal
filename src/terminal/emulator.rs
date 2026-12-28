@@ -25,8 +25,24 @@ impl Terminal {
         I: IntoIterator<Item = S>,
         S: AsRef<std::ffi::OsStr>,
     {
+        Self::spawn_with_env(program, args, width, height, scrollback_limit, &[])
+    }
+
+    /// Launch a command with additional environment variables.
+    pub fn spawn_with_env<I, S>(
+        program: &str,
+        args: I,
+        width: usize,
+        height: usize,
+        scrollback_limit: usize,
+        environment: &[(&str, &str)],
+    ) -> io::Result<Self>
+    where
+        I: IntoIterator<Item = S>,
+        S: AsRef<std::ffi::OsStr>,
+    {
         let (columns, rows) = pty_dimensions(width, height)?;
-        let session = PtySession::spawn(program, args, columns, rows)?;
+        let session = PtySession::spawn_with_env(program, args, columns, rows, environment)?;
 
         Ok(Self {
             session,
