@@ -382,6 +382,7 @@ struct DesktopSettings {
     dashboard: DashboardPreferences,
     style: DashboardStyle,
     scratchpad: String,
+    dashboard_font_file: Option<PathBuf>,
 }
 
 impl Default for DesktopSettings {
@@ -392,6 +393,7 @@ impl Default for DesktopSettings {
             dashboard: DashboardPreferences::default(),
             style: DashboardStyle::default(),
             scratchpad: String::new(),
+            dashboard_font_file: None,
         }
     }
 }
@@ -451,6 +453,10 @@ impl DesktopSettings {
                     }
                 }
                 "dashboard_font" => settings.style.font = DashboardFont::parse(value.trim()),
+                "dashboard_font_file" => {
+                    let path = value.trim();
+                    settings.dashboard_font_file = if path.is_empty() { None } else { Some(PathBuf::from(path)) };
+                }
                 "dashboard_font_size" => {
                     if let Ok(size) = value.trim().parse::<f32>() {
                         settings.style.font_size = size.clamp(10.0, 22.0);
@@ -504,12 +510,13 @@ impl DesktopSettings {
             .join(",");
         let scratchpad = self.scratchpad.replace('\\', "\\\\").replace('\n', "\\n");
         let contents = format!(
-            "workspace_count={}\nactive_workspace={}\ndashboard_order={}\ndashboard_columns={}\ndashboard_font={}\ndashboard_font_size={}\ndashboard_accent={}\ndashboard_text={}\ndashboard_panel={}\ndashboard_border={}\ndashboard_workspace={}\ndashboard_windows={}\ndashboard_system={}\ndashboard_clock={}\ndashboard_calendar={}\ndashboard_resources={}\ndashboard_focus={}\ndashboard_scratchpad={}\ndashboard_daily_prompt={}\ndashboard_terminal_pet={}\nscratchpad={}\n",
+            "workspace_count={}\nactive_workspace={}\ndashboard_order={}\ndashboard_columns={}\ndashboard_font={}\ndashboard_font_file={}\ndashboard_font_size={}\ndashboard_accent={}\ndashboard_text={}\ndashboard_panel={}\ndashboard_border={}\ndashboard_workspace={}\ndashboard_windows={}\ndashboard_system={}\ndashboard_clock={}\ndashboard_calendar={}\ndashboard_resources={}\ndashboard_focus={}\ndashboard_scratchpad={}\ndashboard_daily_prompt={}\ndashboard_terminal_pet={}\nscratchpad={}\n",
             self.workspace_count,
             self.active_workspace,
             order,
             self.dashboard.columns,
             self.style.font.key(),
+            self.dashboard_font_file.as_ref().map(|path| path.to_string_lossy()).unwrap_or_default(),
             self.style.font_size,
             DashboardStyle::rgb_hex(self.style.accent),
             DashboardStyle::rgb_hex(self.style.text),
@@ -1034,6 +1041,19 @@ impl TerminalDesktop {
 
         let settings_path = DesktopSettings::path();
         let settings = DesktopSettings::load(&settings_path);
+        if let Some(path) = settings.dashboard_font_file.as_ref() {
+            if let Ok(bytes) = fs::read(path) {
+                let mut definitions = egui::FontDefinitions::default();
+                definitions.font_data.insert(
+                    "rice-custom".to_owned(),
+                    std::sync::Arc::new(egui::FontData::from_owned(bytes)),
+                );
+                for family in [egui::FontFamily::Proportional, egui::FontFamily::Monospace] {
+                    definitions.families.entry(family).or_default().insert(0, "rice-custom".to_owned());
+                }
+                cc.egui_ctx.set_fonts(definitions);
+            }
+        }
         let settings_modified = fs::metadata(&settings_path)
             .and_then(|metadata| metadata.modified())
             .ok();
@@ -1070,6 +1090,7 @@ impl TerminalDesktop {
             dashboard: self.dashboard,
             style: self.dashboard_style,
             scratchpad: self.scratchpad.clone(),
+            dashboard_font_file: DesktopSettings::load(&self.settings_path).dashboard_font_file,
         };
         match settings.save(&self.settings_path) {
             Ok(()) => {
