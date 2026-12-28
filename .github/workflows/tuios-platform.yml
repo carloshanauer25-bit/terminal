@@ -1,0 +1,41 @@
+name: TUIOS platform compatibility
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  tuios-core:
+    name: TUIOS core (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Check out pinned TUIOS upstream
+        uses: actions/checkout@v4
+        with:
+          repository: Gaurav-Gosain/tuios
+          ref: 82999090e0b950f1cbe608835a666e4199b97cf6
+          path: upstream-tuios
+
+      - name: Set up Go from upstream go.mod
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: upstream-tuios/go.mod
+          cache: true
+          cache-dependency-path: upstream-tuios/go.sum
+
+      - name: Test shared TUIOS code
+        working-directory: upstream-tuios
+        run: go test ./...
+
+      - name: Build TUIOS CLI
+        working-directory: upstream-tuios
+        run: go build ./cmd/tuios
