@@ -366,13 +366,17 @@ fn execute_rice(
     editor: &mut Editor<ShellHelper, DefaultHistory>,
 ) -> Result<(), Box<dyn Error>> {
     let Some(action) = arguments.get(1).map(String::as_str) else {
-        println!("Usage: rice pick | rice list | rice apply <preset-id> | rice current | rice remove");
+        println!(
+            "Usage: rice pick | rice list | rice apply <preset-id> | rice current | rice remove"
+        );
         return Ok(());
     };
 
     if action == "pick" {
         let Some(directory) = rice_assets_directory() else {
-            eprintln!("Rice catalog not found. This installation may not include the offline preset pack.");
+            eprintln!(
+                "Rice catalog not found. This installation may not include the offline preset pack."
+            );
             return Ok(());
         };
         let catalog: serde_json::Value =
@@ -383,12 +387,29 @@ fn execute_rice(
         };
         println!("{}", "Choose a rice".bold().cyan());
         for (index, preset) in presets.iter().enumerate() {
-            let name = preset.get("name").and_then(serde_json::Value::as_str).unwrap_or("Unnamed");
-            let id = preset.get("id").and_then(serde_json::Value::as_str).unwrap_or("unknown");
-            let appearance = preset.get("appearance").and_then(serde_json::Value::as_str).unwrap_or("unknown");
-            println!("  {:>2}. {}  {}  [{}]", index + 1, name.bold(), id.green(), appearance);
+            let name = preset
+                .get("name")
+                .and_then(serde_json::Value::as_str)
+                .unwrap_or("Unnamed");
+            let id = preset
+                .get("id")
+                .and_then(serde_json::Value::as_str)
+                .unwrap_or("unknown");
+            let appearance = preset
+                .get("appearance")
+                .and_then(serde_json::Value::as_str)
+                .unwrap_or("unknown");
+            println!(
+                "  {:>2}. {}  {}  [{}]",
+                index + 1,
+                name.bold(),
+                id.green(),
+                appearance
+            );
         }
-        let answer = match editor.readline("Apply which preset? Enter a number or ID (blank cancels): ") {
+        let answer = match editor
+            .readline("Apply which preset? Enter a number or ID (blank cancels): ")
+        {
             Ok(answer) => answer.trim().to_owned(),
             Err(ReadlineError::Interrupted | ReadlineError::Eof) => return Ok(()),
             Err(error) => return Err(Box::new(error)),
@@ -397,26 +418,42 @@ fn execute_rice(
             println!("Cancelled.");
             return Ok(());
         }
-        let selected_id = answer.parse::<usize>().ok()
-            .and_then(|number| presets.get(number.checked_sub(1)?))
+        let selected_id = answer
+            .parse::<usize>()
+            .ok()
+            .and_then(|number| number.checked_sub(1))
+            .and_then(|index| presets.get(index))
             .and_then(|preset| preset.get("id"))
             .and_then(serde_json::Value::as_str)
-            .or_else(|| presets.iter().find(|preset| {
-                preset.get("id").and_then(serde_json::Value::as_str) == Some(answer.as_str())
-            }).and_then(|preset| preset.get("id")).and_then(serde_json::Value::as_str));
+            .or_else(|| {
+                presets
+                    .iter()
+                    .find(|preset| {
+                        preset.get("id").and_then(serde_json::Value::as_str)
+                            == Some(answer.as_str())
+                    })
+                    .and_then(|preset| preset.get("id"))
+                    .and_then(serde_json::Value::as_str)
+            });
         let Some(selected_id) = selected_id else {
             eprintln!("Unknown selection. Run 'rice list' to see preset IDs.");
             return Ok(());
         };
         return execute_rice(
-            &["rice".to_owned(), "apply".to_owned(), selected_id.to_owned()],
+            &[
+                "rice".to_owned(),
+                "apply".to_owned(),
+                selected_id.to_owned(),
+            ],
             editor,
         );
     }
 
     if action == "list" {
         let Some(directory) = rice_assets_directory() else {
-            eprintln!("Rice catalog not found. This installation may not include the offline preset pack.");
+            eprintln!(
+                "Rice catalog not found. This installation may not include the offline preset pack."
+            );
             return Ok(());
         };
         let catalog: serde_json::Value =
@@ -424,11 +461,29 @@ fn execute_rice(
         println!("{}", "Available rices".bold().cyan());
         if let Some(presets) = catalog.get("presets").and_then(serde_json::Value::as_array) {
             for preset in presets {
-                let name = preset.get("name").and_then(serde_json::Value::as_str).unwrap_or("Unnamed");
-                let id = preset.get("id").and_then(serde_json::Value::as_str).unwrap_or("unknown");
-                let description = preset.get("tagline").and_then(serde_json::Value::as_str).unwrap_or("");
-                let appearance = preset.get("appearance").and_then(serde_json::Value::as_str).unwrap_or("unknown");
-                println!("  {}  {}  [{}] — {}", id.green(), name.bold(), appearance, description);
+                let name = preset
+                    .get("name")
+                    .and_then(serde_json::Value::as_str)
+                    .unwrap_or("Unnamed");
+                let id = preset
+                    .get("id")
+                    .and_then(serde_json::Value::as_str)
+                    .unwrap_or("unknown");
+                let description = preset
+                    .get("tagline")
+                    .and_then(serde_json::Value::as_str)
+                    .unwrap_or("");
+                let appearance = preset
+                    .get("appearance")
+                    .and_then(serde_json::Value::as_str)
+                    .unwrap_or("unknown");
+                println!(
+                    "  {}  {}  [{}] — {}",
+                    id.green(),
+                    name.bold(),
+                    appearance,
+                    description
+                );
             }
         }
         return Ok(());
@@ -446,7 +501,9 @@ fn execute_rice(
                 return Ok(());
             };
             let Some(directory) = rice_assets_directory() else {
-                eprintln!("Rice catalog not found. This installation may not include the offline preset pack.");
+                eprintln!(
+                    "Rice catalog not found. This installation may not include the offline preset pack."
+                );
                 return Ok(());
             };
             let catalog: serde_json::Value =
@@ -454,9 +511,11 @@ fn execute_rice(
             let preset = catalog
                 .get("presets")
                 .and_then(serde_json::Value::as_array)
-                .and_then(|presets| presets.iter().find(|preset| {
-                    preset.get("id").and_then(serde_json::Value::as_str) == Some(id.as_str())
-                }));
+                .and_then(|presets| {
+                    presets.iter().find(|preset| {
+                        preset.get("id").and_then(serde_json::Value::as_str) == Some(id.as_str())
+                    })
+                });
             let Some(preset) = preset else {
                 eprintln!("Unknown rice '{id}'. Run 'rice list' to see available presets.");
                 return Ok(());
@@ -467,13 +526,20 @@ fn execute_rice(
             };
             let root = directory.canonicalize()?;
             let look = directory.join(file).canonicalize()?;
-            if look.parent() != Some(root.as_path()) || look.extension().and_then(|ext| ext.to_str()) != Some("toml") {
+            if look.parent() != Some(root.as_path())
+                || look.extension().and_then(|ext| ext.to_str()) != Some("toml")
+            {
                 eprintln!("Refusing a rice path outside the bundled preset directory.");
                 return Ok(());
             }
-            let status = Command::new(tuios).args(["look", "apply"]).arg(look).status()?;
+            let status = Command::new(tuios)
+                .args(["look", "apply"])
+                .arg(look)
+                .status()?;
             if !status.success() {
-                eprintln!("TUIOS did not apply the rice. Its own validation and confirmation flow was preserved.");
+                eprintln!(
+                    "TUIOS did not apply the rice. Its own validation and confirmation flow was preserved."
+                );
             }
         }
         "current" => {
@@ -488,7 +554,9 @@ fn execute_rice(
                 eprintln!("Could not remove the active look.");
             }
         }
-        _ => println!("Usage: rice pick | rice list | rice apply <preset-id> | rice current | rice remove"),
+        _ => println!(
+            "Usage: rice pick | rice list | rice apply <preset-id> | rice current | rice remove"
+        ),
     }
     Ok(())
 }
@@ -1064,16 +1132,23 @@ mod tests {
     #[test]
     fn bundled_rice_catalog_has_unique_entries_and_existing_look_files() {
         let directory = Path::new(env!("CARGO_MANIFEST_DIR")).join("rices");
-        let catalog: serde_json::Value = serde_json::from_str(include_str!("../../rices/catalog.json"))
-            .expect("valid rice catalog");
+        let catalog: serde_json::Value =
+            serde_json::from_str(include_str!("../../rices/catalog.json"))
+                .expect("valid rice catalog");
         let presets = catalog["presets"].as_array().expect("preset array");
-        assert!(presets.len() >= 20, "expected a substantial starter collection");
+        assert!(
+            presets.len() >= 20,
+            "expected a substantial starter collection"
+        );
         let mut ids = BTreeSet::new();
         for preset in presets {
             let id = preset["id"].as_str().expect("preset id");
             let file = preset["file"].as_str().expect("preset file");
             assert!(ids.insert(id), "duplicate rice id: {id}");
-            assert!(directory.join(file).is_file(), "missing rice file: {file}");
+            assert!(
+                directory.join(file).is_file(),
+                "missing rice file: {file}"
+            );
         }
     }
 
