@@ -455,7 +455,11 @@ impl DesktopSettings {
                 "dashboard_font" => settings.style.font = DashboardFont::parse(value.trim()),
                 "dashboard_font_file" => {
                     let path = value.trim();
-                    settings.dashboard_font_file = if path.is_empty() { None } else { Some(PathBuf::from(path)) };
+                    settings.dashboard_font_file = if path.is_empty() {
+                        None
+                    } else {
+                        Some(PathBuf::from(path))
+                    };
                 }
                 "dashboard_font_size" => {
                     if let Ok(size) = value.trim().parse::<f32>() {
@@ -516,7 +520,10 @@ impl DesktopSettings {
             order,
             self.dashboard.columns,
             self.style.font.key(),
-            self.dashboard_font_file.as_ref().map(|path| path.to_string_lossy()).unwrap_or_default(),
+            self.dashboard_font_file
+                .as_ref()
+                .map(|path| path.to_string_lossy())
+                .unwrap_or_default(),
             self.style.font_size,
             DashboardStyle::rgb_hex(self.style.accent),
             DashboardStyle::rgb_hex(self.style.text),
@@ -1049,7 +1056,11 @@ impl TerminalDesktop {
                     std::sync::Arc::new(egui::FontData::from_owned(bytes)),
                 );
                 for family in [egui::FontFamily::Proportional, egui::FontFamily::Monospace] {
-                    definitions.families.entry(family).or_default().insert(0, "rice-custom".to_owned());
+                    definitions
+                        .families
+                        .entry(family)
+                        .or_default()
+                        .insert(0, "rice-custom".to_owned());
                 }
                 cc.egui_ctx.set_fonts(definitions);
             }
