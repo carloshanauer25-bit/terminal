@@ -47,21 +47,35 @@ fn main() -> Result<(), Box<dyn Error>> {
     let mut pressed_mouse_buttons = HashSet::new();
     let mut glyph_renderer =
         GpuGlyphRenderer::new(pixels.device(), pixels.surface_texture_format());
+    let columns = (size.width as usize / CELL_WIDTH).max(1);
+    let rows = (size.height as usize / CELL_HEIGHT).max(1);
     let shell = bundled_shell();
-    let mut terminal = if let Some(shell) = shell {
+    let tuios = bundled_tuios();
+    let mut terminal = if let Some(tuios) = tuios {
+        let tuios_path = tuios.to_string_lossy().into_owned();
+        let shell_path = shell.map(|path| path.to_string_lossy().into_owned());
+        let mut environment = vec![("COLORTERM", "truecolor")];
+        if let Some(shell_path) = shell_path.as_deref() {
+            environment.push(("SHELL", shell_path));
+        }
+        Terminal::spawn_with_env(
+            &tuios_path,
+            std::iter::empty::<&str>(),
+            columns,
+            rows,
+            SCROLLBACK_LIMIT,
+            &environment,
+        )?
+    } else if let Some(shell) = shell {
         Terminal::spawn(
             shell.to_string_lossy().as_ref(),
             std::iter::empty::<&str>(),
-            (size.width as usize / CELL_WIDTH).max(1),
-            (size.height as usize / CELL_HEIGHT).max(1),
+            columns,
+            rows,
             SCROLLBACK_LIMIT,
         )?
     } else {
-        Terminal::spawn_default(
-            (size.width as usize / CELL_WIDTH).max(1),
-            (size.height as usize / CELL_HEIGHT).max(1),
-            SCROLLBACK_LIMIT,
-        )?
+        Terminal::spawn_default(columns, rows, SCROLLBACK_LIMIT)?
     };
 
     event_loop.set_control_flow(ControlFlow::WaitUntil(Instant::now()));
@@ -239,18 +253,54 @@ fn mouse_report(sgr: bool, button: u8, column: usize, row: usize, release: bool)
     }
 }
 
-fn bundled_shell() -> Option<std::path::PathBuf> {
+fn bundled_binary(name: &str) -> Option<std::path::PathBuf> {
     let executable = std::env::current_exe().ok()?;
     let directory = executable.parent()?;
+    let candidate = directory.join(name);
+    candidate.is_file().then_some(candidate)
+}
+
+fn bundled_shell() -> Option<std::path::PathBuf> {
     #[cfg(target_os = "windows")]
     let shell_name = "oursh.exe";
     #[cfg(not(target_os = "windows"))]
     let shell_name = "oursh";
-    let shell = directory.join(shell_name);
-    shell.is_file().then_some(shell)
+    bundled_binary(shell_name)
+}
+
+fn bundled_tuios() -> Option<std::path::PathBuf> {
+    #[cfg(target_os = "windows")]
+    let tuios_name = "tuios.exe";
+    #[cfg(not(target_os = "windows"))]
+    let tuios_name = "tuios";
+    bundled_binary(tuios_name)
 }
 
 fn load_font() -> Result<Font, Box<dyn Error>> {
+    let mut configured = std::env::var_os("TERMINAL_FONT_FILE").map(std::path::PathBuf::from);
+    if configured.is_none() {
+        let root = std::env::var_os("XDG_CONFIG_HOME")
+            .map(std::path::PathBuf::from)
+            .or_else(|| {
+                std::env::var_os("HOME").map(|home| std::path::PathBuf::from(home).join(".config"))
+            });
+        if let Some(root) = root {
+            if let Ok(settings) = fs::read_to_string(root.join("terminal-desktop/settings.conf")) {
+                configured = settings.lines().find_map(|line| {
+                    line.strip_prefix("terminal_font_file=")
+                        .map(std::path::PathBuf::from)
+                });
+            }
+        }
+    }
+    if let Some(path) = configured {
+        if path.is_file() {
+            let bytes = fs::read(&path)?;
+            return Font::from_bytes(bytes, FontSettings::default()).map_err(|error| {
+                format!("could not load configured font {}: {error}", path.display()).into()
+            });
+        }
+    }
     for path in font_candidates() {
         if Path::new(path).exists() {
             let bytes = fs::read(path)?;

@@ -1,0 +1,17 @@
+look = 1
+name = "Obsidian Minimal"
+author = "Terminal Desktop"
+requires = "0.14.0"
+
+[appearance]
+theme = "gilt"
+border_style = "rounded"
+gap = 1
+
+[appearance.sidebar]
+row_style = "pill"
+sections = "sessions,terminals,git"
+
+[dock]
+left = ["mode", "workspaces"]
+right = ["clock", "session-controls"]

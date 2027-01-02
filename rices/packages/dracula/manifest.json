@@ -1,0 +1,42 @@
+{
+  "package_version": 1,
+  "id": "dracula",
+  "name": "Dracula",
+  "description": "Classic dark purple with vivid pink, cyan and green.",
+  "appearance": "dark",
+  "palette": {
+    "background": "#171923",
+    "foreground": "#e7ecf5",
+    "accent": "#bd93f9",
+    "border": "#343b4b"
+  },
+  "font": {
+    "family": "DejaVu Sans Mono",
+    "fallback": [
+      "Liberation Mono",
+      "Menlo"
+    ],
+    "size": 16,
+    "license": "Uses installed system fonts; no font binary bundled."
+  },
+  "widgets": [
+    "dashboard_workspace",
+    "dashboard_windows",
+    "dashboard_system",
+    "dashboard_clock",
+    "dashboard_calendar",
+    "dashboard_resources",
+    "dashboard_focus",
+    "dashboard_scratchpad",
+    "dashboard_daily_prompt",
+    "dashboard_terminal_pet"
+  ],
+  "assets": [],
+  "files": [
+    "manifest.json",
+    "look.toml",
+    "desktop.toml",
+    "widgets.toml",
+    "terminal.toml"
+  ]
+}

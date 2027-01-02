@@ -1,0 +1,42 @@
+look = 1
+name = "Dracula"
+author = "Terminal Desktop"
+requires = "0.14.0"
+
+[appearance]
+theme = "look-dracula"
+border_style = "rounded"
+gap = 1
+
+[appearance.sidebar]
+row_style = "pill"
+sections = "sessions,terminals,git"
+
+[dock]
+left = ["mode", "workspaces"]
+right = ["clock", "session-controls"]
+
+[theme]
+id = "dracula"
+display_name = "Dracula"
+base = "plum"
+dark = true
+bg = "#282a36"
+fg = "#f8f8f2"
+cursor = "#f8f8f2"
+black = "#282a36"
+red = "#ff5555"
+green = "#50fa7b"
+yellow = "#f1fa8c"
+blue = "#6272a4"
+purple = "#bd93f9"
+cyan = "#8be9fd"
+white = "#f8f8f2"
+
+[theme.chrome]
+accent = "#bd93f9"
+accent_bright = "#8be9fd"
+success = "#50fa7b"
+warning = "#f1fa8c"
+error = "#ff5555"
+info = "#6272a4"

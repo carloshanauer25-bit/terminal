@@ -1,0 +1,42 @@
+{
+  "package_version": 1,
+  "id": "gruvbox-light",
+  "name": "Gruvbox Light",
+  "description": "Paper-like cream with warm retro terminal colors.",
+  "appearance": "light",
+  "palette": {
+    "background": "#f6f2e8",
+    "foreground": "#30323a",
+    "accent": "#af3a03",
+    "border": "#d4c8b7"
+  },
+  "font": {
+    "family": "DejaVu Sans Mono",
+    "fallback": [
+      "Liberation Mono",
+      "Menlo"
+    ],
+    "size": 16,
+    "license": "Uses installed system fonts; no font binary bundled."
+  },
+  "widgets": [
+    "dashboard_workspace",
+    "dashboard_windows",
+    "dashboard_system",
+    "dashboard_clock",
+    "dashboard_calendar",
+    "dashboard_resources",
+    "dashboard_focus",
+    "dashboard_scratchpad",
+    "dashboard_daily_prompt",
+    "dashboard_terminal_pet"
+  ],
+  "assets": [],
+  "files": [
+    "manifest.json",
+    "look.toml",
+    "desktop.toml",
+    "widgets.toml",
+    "terminal.toml"
+  ]
+}

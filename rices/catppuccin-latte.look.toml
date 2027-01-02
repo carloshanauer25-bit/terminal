@@ -1,0 +1,42 @@
+look = 1
+name = "Catppuccin Latte"
+author = "Terminal Desktop"
+requires = "0.14.0"
+
+[appearance]
+theme = "look-catppuccin-latte"
+border_style = "rounded"
+gap = 1
+
+[appearance.sidebar]
+row_style = "pill"
+sections = "sessions,terminals,git"
+
+[dock]
+left = ["mode", "workspaces"]
+right = ["clock", "session-controls"]
+
+[theme]
+id = "catppuccin-latte"
+display_name = "Catppuccin Latte"
+base = "dune"
+dark = false
+bg = "#eff1f5"
+fg = "#4c4f69"
+cursor = "#4c4f69"
+black = "#eff1f5"
+red = "#d20f39"
+green = "#40a02b"
+yellow = "#df8e1d"
+blue = "#1e66f5"
+purple = "#8839ef"
+cyan = "#179299"
+white = "#5c5f77"
+
+[theme.chrome]
+accent = "#1e66f5"
+accent_bright = "#179299"
+success = "#40a02b"
+warning = "#df8e1d"
+error = "#d20f39"
+info = "#1e66f5"

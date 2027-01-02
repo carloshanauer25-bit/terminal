@@ -1,0 +1,42 @@
+look = 1
+name = "Amber CRT"
+author = "Terminal Desktop"
+requires = "0.14.0"
+
+[appearance]
+theme = "look-amber-crt"
+border_style = "double"
+gap = 0
+
+[appearance.sidebar]
+row_style = "plain"
+sections = "sessions,terminals,git"
+
+[dock]
+left = ["mode", "workspaces"]
+right = ["clock", "session-controls"]
+
+[theme]
+id = "amber-crt"
+display_name = "Amber CRT"
+base = "ember"
+dark = true
+bg = "#100d05"
+fg = "#ffca58"
+cursor = "#ffca58"
+black = "#100d05"
+red = "#ff7b00"
+green = "#e6a700"
+yellow = "#ffd166"
+blue = "#b77a24"
+purple = "#d68c3d"
+cyan = "#e6b85c"
+white = "#ffe2a1"
+
+[theme.chrome]
+accent = "#ffb000"
+accent_bright = "#e6b85c"
+success = "#e6a700"
+warning = "#ffd166"
+error = "#ff7b00"
+info = "#b77a24"

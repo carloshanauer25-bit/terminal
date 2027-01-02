@@ -1,0 +1,42 @@
+look = 1
+name = "Gruvbox Dark"
+author = "Terminal Desktop"
+requires = "0.14.0"
+
+[appearance]
+theme = "look-gruvbox-dark"
+border_style = "double"
+gap = 1
+
+[appearance.sidebar]
+row_style = "pill"
+sections = "sessions,terminals,git"
+
+[dock]
+left = ["mode", "workspaces"]
+right = ["clock", "session-controls"]
+
+[theme]
+id = "gruvbox-dark"
+display_name = "Gruvbox Dark"
+base = "ember"
+dark = true
+bg = "#282828"
+fg = "#ebdbb2"
+cursor = "#ebdbb2"
+black = "#282828"
+red = "#fb4934"
+green = "#b8bb26"
+yellow = "#fabd2f"
+blue = "#83a598"
+purple = "#d3869b"
+cyan = "#8ec07c"
+white = "#d5c4a1"
+
+[theme.chrome]
+accent = "#fabd2f"
+accent_bright = "#8ec07c"
+success = "#b8bb26"
+warning = "#fabd2f"
+error = "#fb4934"
+info = "#83a598"

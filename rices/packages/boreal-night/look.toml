@@ -1,0 +1,20 @@
+look = 1
+name = "Boreal Night"
+author = "Terminal Desktop"
+requires = "0.14.0"
+
+[appearance]
+theme = "boreal"
+border_style = "double"
+gap = 1
+
+[appearance.sidebar]
+row_style = "pill"
+sections = "sessions,terminals,git"
+
+[dock]
+left = ["mode", "workspaces"]
+right = ["clock", "session-controls"]
+
+[dock.tabs]
+style = "flat"

@@ -1,0 +1,42 @@
+look = 1
+name = "Rosé Pine"
+author = "Terminal Desktop"
+requires = "0.14.0"
+
+[appearance]
+theme = "look-rose-pine"
+border_style = "rounded"
+gap = 1
+
+[appearance.sidebar]
+row_style = "pill"
+sections = "sessions,terminals,git"
+
+[dock]
+left = ["mode", "workspaces"]
+right = ["clock", "session-controls"]
+
+[theme]
+id = "rose-pine"
+display_name = "Rosé Pine"
+base = "plum"
+dark = true
+bg = "#191724"
+fg = "#e0def4"
+cursor = "#e0def4"
+black = "#191724"
+red = "#eb6f92"
+green = "#31748f"
+yellow = "#f6c177"
+blue = "#9ccfd8"
+purple = "#c4a7e7"
+cyan = "#ebbcba"
+white = "#e0def4"
+
+[theme.chrome]
+accent = "#c4a7e7"
+accent_bright = "#ebbcba"
+success = "#31748f"
+warning = "#f6c177"
+error = "#eb6f92"
+info = "#9ccfd8"

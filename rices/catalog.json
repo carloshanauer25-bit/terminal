@@ -1,0 +1,322 @@
+{
+  "schema_version": 2,
+  "title": "Terminal Rice Gallery",
+  "description": "Curated offline-ready terminal desktop looks. Presets change supported appearance settings and bundled theme colors.",
+  "presets": [
+    {
+      "id": "obsidian-minimal",
+      "name": "Obsidian Minimal",
+      "tagline": "Warm charcoal, parchment and restrained gold.",
+      "file": "obsidian.look.toml",
+      "theme": "gilt",
+      "appearance": "dark",
+      "tags": [
+        "minimal",
+        "warm",
+        "dark"
+      ],
+      "accent": "#d6ad65",
+      "package": "packages/obsidian-minimal"
+    },
+    {
+      "id": "boreal-night",
+      "name": "Boreal Night",
+      "tagline": "Deep blue surfaces with cool mint and violet accents.",
+      "file": "boreal.look.toml",
+      "theme": "boreal",
+      "appearance": "dark",
+      "tags": [
+        "cool",
+        "blue",
+        "dark"
+      ],
+      "accent": "#8fceb8",
+      "package": "packages/boreal-night"
+    },
+    {
+      "id": "paper-mono",
+      "name": "Paper Mono",
+      "tagline": "A quiet warm-light setup with clean single-line borders.",
+      "file": "paper.look.toml",
+      "theme": "dune",
+      "appearance": "light",
+      "tags": [
+        "light",
+        "minimal",
+        "warm"
+      ],
+      "accent": "#b46b48",
+      "package": "packages/paper-mono"
+    },
+    {
+      "id": "tokyo-night",
+      "name": "Tokyo Night",
+      "tagline": "Electric indigo, soft lavender and a deep city-night canvas.",
+      "file": "tokyo-night.look.toml",
+      "theme": "look-tokyo-night",
+      "appearance": "dark",
+      "tags": [
+        "dark",
+        "curated",
+        "boreal"
+      ],
+      "accent": "#7aa2f7",
+      "package": "packages/tokyo-night"
+    },
+    {
+      "id": "catppuccin-mocha",
+      "name": "Catppuccin Mocha",
+      "tagline": "A soft pastel dark palette with lavender and teal accents.",
+      "file": "catppuccin-mocha.look.toml",
+      "theme": "look-catppuccin-mocha",
+      "appearance": "dark",
+      "tags": [
+        "dark",
+        "curated",
+        "plum"
+      ],
+      "accent": "#cba6f7",
+      "package": "packages/catppuccin-mocha"
+    },
+    {
+      "id": "catppuccin-latte",
+      "name": "Catppuccin Latte",
+      "tagline": "A bright, creamy pastel setup with a calm blue accent.",
+      "file": "catppuccin-latte.look.toml",
+      "theme": "look-catppuccin-latte",
+      "appearance": "light",
+      "tags": [
+        "light",
+        "curated",
+        "dune"
+      ],
+      "accent": "#1e66f5",
+      "package": "packages/catppuccin-latte"
+    },
+    {
+      "id": "dracula",
+      "name": "Dracula",
+      "tagline": "Classic dark purple with vivid pink, cyan and green.",
+      "file": "dracula.look.toml",
+      "theme": "look-dracula",
+      "appearance": "dark",
+      "tags": [
+        "dark",
+        "curated",
+        "plum"
+      ],
+      "accent": "#bd93f9",
+      "package": "packages/dracula"
+    },
+    {
+      "id": "nord-frost",
+      "name": "Nord Frost",
+      "tagline": "Arctic blue-grey tones, restrained and distraction-free.",
+      "file": "nord-frost.look.toml",
+      "theme": "look-nord-frost",
+      "appearance": "dark",
+      "tags": [
+        "dark",
+        "curated",
+        "fjord"
+      ],
+      "accent": "#88c0d0",
+      "package": "packages/nord-frost"
+    },
+    {
+      "id": "gruvbox-dark",
+      "name": "Gruvbox Dark",
+      "tagline": "Retro warm browns, muted greens and amber highlights.",
+      "file": "gruvbox-dark.look.toml",
+      "theme": "look-gruvbox-dark",
+      "appearance": "dark",
+      "tags": [
+        "dark",
+        "curated",
+        "ember"
+      ],
+      "accent": "#fabd2f",
+      "package": "packages/gruvbox-dark"
+    },
+    {
+      "id": "gruvbox-light",
+      "name": "Gruvbox Light",
+      "tagline": "Paper-like cream with warm retro terminal colors.",
+      "file": "gruvbox-light.look.toml",
+      "theme": "look-gruvbox-light",
+      "appearance": "light",
+      "tags": [
+        "light",
+        "curated",
+        "dune"
+      ],
+      "accent": "#af3a03",
+      "package": "packages/gruvbox-light"
+    },
+    {
+      "id": "everforest",
+      "name": "Everforest",
+      "tagline": "Muted forest greens, moss and earthy contrast.",
+      "file": "everforest.look.toml",
+      "theme": "look-everforest",
+      "appearance": "dark",
+      "tags": [
+        "dark",
+        "curated",
+        "boreal"
+      ],
+      "accent": "#a7c080",
+      "package": "packages/everforest"
+    },
+    {
+      "id": "rose-pine",
+      "name": "Rosé Pine",
+      "tagline": "Quiet pine darkness with rose, foam and gold accents.",
+      "file": "rose-pine.look.toml",
+      "theme": "look-rose-pine",
+      "appearance": "dark",
+      "tags": [
+        "dark",
+        "curated",
+        "plum"
+      ],
+      "accent": "#c4a7e7",
+      "package": "packages/rose-pine"
+    },
+    {
+      "id": "solarized-dark",
+      "name": "Solarized Dark",
+      "tagline": "Balanced low-glare dark palette with precise cyan accents.",
+      "file": "solarized-dark.look.toml",
+      "theme": "look-solarized-dark",
+      "appearance": "dark",
+      "tags": [
+        "dark",
+        "curated",
+        "boreal"
+      ],
+      "accent": "#268bd2",
+      "package": "packages/solarized-dark"
+    },
+    {
+      "id": "solarized-light",
+      "name": "Solarized Light",
+      "tagline": "Warm daylight surfaces with clean, low-glare colors.",
+      "file": "solarized-light.look.toml",
+      "theme": "look-solarized-light",
+      "appearance": "light",
+      "tags": [
+        "light",
+        "curated",
+        "dune"
+      ],
+      "accent": "#268bd2",
+      "package": "packages/solarized-light"
+    },
+    {
+      "id": "monokai-pro",
+      "name": "Monokai Pro",
+      "tagline": "Rich charcoal, punchy pink and citrus highlights.",
+      "file": "monokai-pro.look.toml",
+      "theme": "look-monokai-pro",
+      "appearance": "dark",
+      "tags": [
+        "dark",
+        "curated",
+        "ember"
+      ],
+      "accent": "#ffd866",
+      "package": "packages/monokai-pro"
+    },
+    {
+      "id": "synthwave-84",
+      "name": "Synthwave '84",
+      "tagline": "Neon magenta and electric blue over midnight purple.",
+      "file": "synthwave-84.look.toml",
+      "theme": "look-synthwave-84",
+      "appearance": "dark",
+      "tags": [
+        "dark",
+        "curated",
+        "plum"
+      ],
+      "accent": "#ff7edb",
+      "package": "packages/synthwave-84"
+    },
+    {
+      "id": "midnight-sakura",
+      "name": "Midnight Sakura",
+      "tagline": "Cherry blossom pink over a deep ink-blue background.",
+      "file": "midnight-sakura.look.toml",
+      "theme": "look-midnight-sakura",
+      "appearance": "dark",
+      "tags": [
+        "dark",
+        "curated",
+        "boreal"
+      ],
+      "accent": "#f2a2c0",
+      "package": "packages/midnight-sakura"
+    },
+    {
+      "id": "forest-terminal",
+      "name": "Forest Terminal",
+      "tagline": "Deep evergreen, pale sage and a warm natural accent.",
+      "file": "forest-terminal.look.toml",
+      "theme": "look-forest-terminal",
+      "appearance": "dark",
+      "tags": [
+        "dark",
+        "curated",
+        "boreal"
+      ],
+      "accent": "#8fbc8f",
+      "package": "packages/forest-terminal"
+    },
+    {
+      "id": "amber-crt",
+      "name": "Amber CRT",
+      "tagline": "A nostalgic monochrome amber phosphor terminal.",
+      "file": "amber-crt.look.toml",
+      "theme": "look-amber-crt",
+      "appearance": "dark",
+      "tags": [
+        "dark",
+        "retro",
+        "ember"
+      ],
+      "accent": "#ffb000",
+      "package": "packages/amber-crt"
+    },
+    {
+      "id": "high-contrast-dark",
+      "name": "High Contrast Dark",
+      "tagline": "Bold, legible colors and clear boundaries for accessibility.",
+      "file": "high-contrast-dark.look.toml",
+      "theme": "look-high-contrast-dark",
+      "appearance": "dark",
+      "tags": [
+        "dark",
+        "accessibility",
+        "high-contrast"
+      ],
+      "accent": "#00d7ff",
+      "package": "packages/high-contrast-dark"
+    },
+    {
+      "id": "high-contrast-light",
+      "name": "High Contrast Light",
+      "tagline": "Crisp light surfaces and strong contrast for readability.",
+      "file": "high-contrast-light.look.toml",
+      "theme": "look-high-contrast-light",
+      "appearance": "light",
+      "tags": [
+        "light",
+        "accessibility",
+        "high-contrast"
+      ],
+      "accent": "#0047ab",
+      "package": "packages/high-contrast-light"
+    }
+  ]
+}

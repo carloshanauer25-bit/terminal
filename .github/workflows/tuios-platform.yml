@@ -1,0 +1,81 @@
+name: TUIOS + terminal bundle
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  bundle:
+    name: Bundle (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Check out Terminal Desktop
+        uses: actions/checkout@v4
+
+      - name: Check out pinned TUIOS base
+        uses: actions/checkout@v4
+        with:
+          repository: Gaurav-Gosain/tuios
+          ref: 82999090e0b950f1cbe608835a666e4199b97cf6
+          path: upstream-tuios
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Validate offline rice gallery
+        run: python scripts/validate-rices.py
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: upstream-tuios/go.mod
+          cache: true
+          cache-dependency-path: upstream-tuios/go.sum
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Test and build the TUIOS terminal engine
+        working-directory: upstream-tuios
+        run: |
+          # The full upstream suite includes interactive daemon/session integration tests
+          # that time out or require unavailable services on hosted runners. Keep CI
+          # deterministic with the core theme and terminal packages, then build the CLI.
+          go test ./internal/theme ./internal/terminal
+          go build -o ../dist-tuios ./cmd/tuios
+
+      - name: Build our terminal host and bundled shell
+        run: cargo build --release --bin terminal --bin oursh --bin rice-gallery
+
+      - name: Assemble the standalone application payload
+        shell: bash
+        run: |
+          mkdir -p dist
+          cp target/release/terminal dist/
+          cp target/release/oursh dist/
+          cp target/release/rice-gallery dist/
+          cp dist-tuios dist/tuios
+          cp -R rices dist/rices
+          test -f dist/rices/catalog.json
+          test -x dist/terminal
+          test -x dist/oursh
+          test -x dist/rice-gallery
+          test -x dist/tuios
+
+      - name: Upload standalone payload
+        uses: actions/upload-artifact@v4
+        with:
+          name: terminal-tuios-${{ runner.os }}-${{ runner.arch }}
+          path: dist/
+          if-no-files-found: error

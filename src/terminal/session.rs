@@ -19,6 +19,21 @@ impl PtySession {
         I: IntoIterator<Item = S>,
         S: AsRef<std::ffi::OsStr>,
     {
+        Self::spawn_with_env(program, args, columns, rows, &[])
+    }
+
+    /// Spawn a command with additional environment variables.
+    pub fn spawn_with_env<I, S>(
+        program: &str,
+        args: I,
+        columns: u16,
+        rows: u16,
+        environment: &[(&str, &str)],
+    ) -> io::Result<Self>
+    where
+        I: IntoIterator<Item = S>,
+        S: AsRef<std::ffi::OsStr>,
+    {
         let pty_system = native_pty_system();
         let pair = pty_system
             .openpty(PtySize {
@@ -34,6 +49,9 @@ impl PtySession {
             command.arg(arg);
         }
         command.env("TERM", "xterm-256color");
+        for (key, value) in environment {
+            command.env(key, value);
+        }
 
         let child = pair
             .slave
@@ -122,7 +140,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn runs_a_command_and_receives_its_output() {
-        let mut session = PtySession::spawn("/bin/sh", ["-c", "printf pty-ready"], 80, 24)
+        let session = PtySession::spawn("/bin/sh", ["-c", "printf pty-ready"], 80, 24)
             .expect("spawn shell command");
         let deadline = Instant::now() + Duration::from_secs(3);
         let mut output = Vec::new();

@@ -1,0 +1,42 @@
+look = 1
+name = "Catppuccin Mocha"
+author = "Terminal Desktop"
+requires = "0.14.0"
+
+[appearance]
+theme = "look-catppuccin-mocha"
+border_style = "rounded"
+gap = 1
+
+[appearance.sidebar]
+row_style = "pill"
+sections = "sessions,terminals,git"
+
+[dock]
+left = ["mode", "workspaces"]
+right = ["clock", "session-controls"]
+
+[theme]
+id = "catppuccin-mocha"
+display_name = "Catppuccin Mocha"
+base = "plum"
+dark = true
+bg = "#1e1e2e"
+fg = "#cdd6f4"
+cursor = "#cdd6f4"
+black = "#1e1e2e"
+red = "#f38ba8"
+green = "#a6e3a1"
+yellow = "#f9e2af"
+blue = "#89b4fa"
+purple = "#cba6f7"
+cyan = "#94e2d5"
+white = "#bac2de"
+
+[theme.chrome]
+accent = "#cba6f7"
+accent_bright = "#94e2d5"
+success = "#a6e3a1"
+warning = "#f9e2af"
+error = "#f38ba8"
+info = "#89b4fa"

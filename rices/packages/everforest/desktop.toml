@@ -1,0 +1,11 @@
+[desktop]
+workspace_count = 4
+
+[dashboard]
+columns = 4
+font = "mono"
+font_size = 13
+accent = "#a7c080"
+text = "#e7ecf5"
+panel = "#171923"
+border = "#343b4b"

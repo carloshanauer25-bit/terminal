@@ -1,0 +1,42 @@
+look = 1
+name = "Midnight Sakura"
+author = "Terminal Desktop"
+requires = "0.14.0"
+
+[appearance]
+theme = "look-midnight-sakura"
+border_style = "rounded"
+gap = 1
+
+[appearance.sidebar]
+row_style = "pill"
+sections = "sessions,terminals,git"
+
+[dock]
+left = ["mode", "workspaces"]
+right = ["clock", "session-controls"]
+
+[theme]
+id = "midnight-sakura"
+display_name = "Midnight Sakura"
+base = "boreal"
+dark = true
+bg = "#171d2b"
+fg = "#f4dce5"
+cursor = "#f4dce5"
+black = "#171d2b"
+red = "#ef6a88"
+green = "#9bcf9b"
+yellow = "#eacb8a"
+blue = "#86a9d9"
+purple = "#d5a6e6"
+cyan = "#8fd3d1"
+white = "#f4dce5"
+
+[theme.chrome]
+accent = "#f2a2c0"
+accent_bright = "#8fd3d1"
+success = "#9bcf9b"
+warning = "#eacb8a"
+error = "#ef6a88"
+info = "#86a9d9"

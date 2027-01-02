@@ -1,0 +1,42 @@
+look = 1
+name = "Synthwave '84"
+author = "Terminal Desktop"
+requires = "0.14.0"
+
+[appearance]
+theme = "look-synthwave-84"
+border_style = "double"
+gap = 1
+
+[appearance.sidebar]
+row_style = "pill"
+sections = "sessions,terminals,git"
+
+[dock]
+left = ["mode", "workspaces"]
+right = ["clock", "session-controls"]
+
+[theme]
+id = "synthwave-84"
+display_name = "Synthwave '84"
+base = "plum"
+dark = true
+bg = "#262335"
+fg = "#fede5d"
+cursor = "#fede5d"
+black = "#262335"
+red = "#fe4450"
+green = "#72f1b8"
+yellow = "#fede5d"
+blue = "#36f9f6"
+purple = "#ff7edb"
+cyan = "#36f9f6"
+white = "#ffffff"
+
+[theme.chrome]
+accent = "#ff7edb"
+accent_bright = "#36f9f6"
+success = "#72f1b8"
+warning = "#fede5d"
+error = "#fe4450"
+info = "#36f9f6"

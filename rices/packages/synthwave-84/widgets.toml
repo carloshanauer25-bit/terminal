@@ -1,0 +1,12 @@
+[widgets]
+order = "dashboard_workspace,dashboard_windows,dashboard_system,dashboard_clock,dashboard_calendar,dashboard_resources,dashboard_focus,dashboard_scratchpad,dashboard_daily_prompt,dashboard_terminal_pet"
+dashboard_workspace = true
+dashboard_windows = true
+dashboard_system = true
+dashboard_clock = true
+dashboard_calendar = true
+dashboard_resources = true
+dashboard_focus = true
+dashboard_scratchpad = true
+dashboard_daily_prompt = true
+dashboard_terminal_pet = true
