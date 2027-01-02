@@ -55,24 +55,21 @@ Kitty distribution
 
 The outer terminal host is not a second desktop shell. It is the terminal surface in which our TUIOS client runs. TUIOS remains responsible for its own terminal panes and session lifecycle.
 
-## Linux platform adapter
+## Embedded graphical application integration
 
-Linux uses the existing Smithay/Wayland integration prototype for native GUI applications and compositor-level window management:
-- Wayland and XWayland clients;
-- native window lifecycle, focus, stacking and workspaces;
-- dashboard/background surfaces and widget placement;
-- Linux lock/authentication integration;
-- Linux app discovery and launch.
+Graphical applications are ordinary native processes, but their live windows must be presented *inside Terminal Desktop*. They must not appear as duplicate ordinary windows on the host desktop. The desktop shell owns the surrounding wallpaper, widgets, launcher/dock, panels, workspaces, and rice configuration; the platform adapter supplies live, interactive application surfaces to that shell.
 
-TUIOS manages terminal panes and sessions inside the terminal host. Smithay manages native GUI windows at the OS desktop layer. These are complementary layers, not competing terminal window managers.
+The shared contract is defined in `src/desktop/embedded_apps.rs`. It covers app launch, embedded window identity, captured frames, damage regions, resize, focus, close, and pointer/keyboard/text input forwarding. This is a contract and validation boundary, not a claim that either platform adapter is already complete.
 
-## macOS platform adapter
+### Linux platform adapter
 
-macOS uses a native host/window integration layer; Smithay and Wayland are Linux-only:
-- native app and window lifecycle;
-- native GUI app launching and focus integration;
-- secure lock/authentication through macOS system facilities;
-- same shared TUIOS engine, shell, settings, themes, and terminal experience.
+Linux uses Terminal's Smithay/Wayland integration to own native Wayland and XWayland client surfaces. The implementation must hand live surface frames to the Terminal Desktop renderer and route input back to the corresponding client surface. The host compositor should see the Terminal session, not independent app windows. TUIOS continues to own terminal panes and PTY sessions.
+
+### macOS platform adapter
+
+macOS requires a native implementation for app lifecycle, window identity, capture/hosting, focus, and input. Smithay, Wayland, and XWayland are Linux-only and must not be used as the macOS implementation. Shared shell behavior and the embedded-app contract remain consistent across platforms; native APIs and any limitations are documented per platform.
+
+A platform is not considered to have GUI embedding until a real application is launched without a duplicate host-desktop window, rendered live inside Terminal Desktop, and can be controlled, resized, focused, moved between workspaces, and closed from that embedded view.
 
 ## TUIOS source strategy
 

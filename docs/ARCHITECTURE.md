@@ -1,5 +1,7 @@
 # Architecture
 
+> Graphical application embedding requirements and the shared platform contract are documented in [Embedded graphical application architecture](EMBEDDED_APPLICATIONS.md).
+
 Terminal Desktop is a terminal-native application environment. It is not a conventional desktop environment recreated inside a terminal-looking window. The product should make terminal workflows easier to discover, customize, and combine, while providing compatibility for GUI software and games.
 
 During development, Terminal's compositor is developed and exercised from day one as the authority for its own Wayland clients and window lifecycle. It may initially present its output through a nested development backend inside the existing desktop, but this is only an output/input transport: Terminal's own compositor core still owns every application surface, focus decision, workspace, popup, and window state. The same compositor core must later run directly on DRM/KMS for a standalone session. Development must never modify login sessions, replace the host compositor, or enable autostart.

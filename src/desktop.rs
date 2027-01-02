@@ -4,6 +4,7 @@ use std::path::PathBuf;
 
 use eframe::egui::{self, Align, Align2, Color32, Id, Layout, RichText, Vec2};
 
+pub mod embedded_apps;
 mod app_registry;
 mod compositor_client;
 mod terminal_view;
